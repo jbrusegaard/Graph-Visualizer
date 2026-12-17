@@ -11,7 +11,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/jbrusegaard/gremlin-viewer/internal/gremlin"
+	"github.com/jbrusegaard/Graph-Visualizer/internal/gremlin"
 )
 
 type target struct {

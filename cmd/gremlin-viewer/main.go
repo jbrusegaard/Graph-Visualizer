@@ -13,9 +13,9 @@ import (
 	"runtime"
 	"time"
 
-	"github.com/jbrusegaard/gremlin-viewer/internal/gremlin"
-	"github.com/jbrusegaard/gremlin-viewer/internal/server"
-	"github.com/jbrusegaard/gremlin-viewer/web"
+	"github.com/jbrusegaard/Graph-Visualizer/internal/gremlin"
+	"github.com/jbrusegaard/Graph-Visualizer/internal/server"
+	"github.com/jbrusegaard/Graph-Visualizer/web"
 )
 
 func main() {

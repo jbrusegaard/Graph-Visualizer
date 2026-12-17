@@ -1,4 +1,4 @@
-module github.com/jbrusegaard/gremlin-viewer
+module github.com/jbrusegaard/Graph-Visualizer
 
 go 1.25
 

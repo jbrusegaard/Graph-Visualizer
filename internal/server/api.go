@@ -15,7 +15,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/jbrusegaard/gremlin-viewer/internal/gremlin"
+	"github.com/jbrusegaard/Graph-Visualizer/internal/gremlin"
 )
 
 // Backend is the browse/query surface the API needs from a connection.

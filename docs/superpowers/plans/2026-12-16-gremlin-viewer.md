@@ -12,7 +12,7 @@
 
 ## Global Constraints
 
-- Module `github.com/jbrusegaard/gremlin-viewer`; `go 1.25` in `go.mod` (gremlin-go v3.8.1 requires it).
+- Module `github.com/jbrusegaard/Graph-Visualizer`; `go 1.25` in `go.mod` (gremlin-go v3.8.1 requires it).
 - Pin `github.com/apache/tinkerpop/gremlin-go/v3 v3.8.1`.
 - Always submit **scripts**; never build bytecode traversals. All user values (IDs, labels, search text, offsets) go through bindings — never string-interpolated.
 - Browse read paths use `valueMap()`-style projection, never `elementMap()` for vertices (3.8.1 silently collapses SET-cardinality properties to the last value).
@@ -577,6 +577,6 @@ export type ConnectionRequest = { url: string; username?: string; password?: str
 
 - [ ] **Step 1: Finish CI** — jobs: `go` (`setup-go` 1.25, `go vet ./...`, `go test ./...`), `web` (`setup-node` 24, `npm ci`, `npm run build`, `npm test -- --run`), `integration` (`docker compose -f docker-compose.test.yml up -d`, `go test -tags integration ./internal/integration/...`, `docker compose down`). Cache npm/go.
 - [ ] **Step 2: Release config** — `.goreleaser.yaml`: before hook `cd web && npm ci && npm run build`; build `./cmd/gremlin-viewer` for darwin/linux/windows × amd64/arm64 with `-trimpath`; archives; checksums; GitHub release workflow on `v*` tags. `Dockerfile`: node build stage → go build stage → distroless/alpine runtime exposing 8765.
-- [ ] **Step 3: README** — what it is, screenshot(s), install (`go install github.com/jbrusegaard/gremlin-viewer/cmd/gremlin-viewer@latest`, release binaries), usage/flags, supported servers (tested 3.7.4 + 3.8.1), auth caveat (auth-required server can present as empty with gremlin-go), limitations (view-only UI, Console writes, node cap), development (`make test`, `make test-int`, `make e2e`), license.
+- [ ] **Step 3: README** — what it is, screenshot(s), install (`go install github.com/jbrusegaard/Graph-Visualizer/cmd/gremlin-viewer@latest`, release binaries), usage/flags, supported servers (tested 3.7.4 + 3.8.1), auth caveat (auth-required server can present as empty with gremlin-go), limitations (view-only UI, Console writes, node cap), development (`make test`, `make test-int`, `make e2e`), license.
 - [ ] **Step 4: Full verification** — `make vet`, `make test`, `make test-int`, `make e2e`; `make build && ./bin/gremlin-viewer --url ws://127.0.0.1:18182/gremlin --no-open` and check `/api/health`; capture screenshots (connection, Explore table+detail, Graph, Console) into `docs/screenshots/` and reference them in README. Optional manual check against GSM's gremlin-server on `:8182` if it is running.
 - [ ] **Step 5: Commit** — `git add -A && git commit -m "Add CI, release config, Dockerfile and README with screenshots"`.

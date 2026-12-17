@@ -27,7 +27,7 @@ relationships — without writing throwaway traversals in Gremlin Console.
 ## Install
 
 ```sh
-go install github.com/jbrusegaard/gremlin-viewer/cmd/gremlin-viewer@latest
+go install github.com/jbrusegaard/Graph-Visualizer/cmd/gremlin-viewer@latest
 ```
 
 The built UI (`web/dist`) is committed so `go install` and `go build` embed a working UI without a

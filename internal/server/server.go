@@ -10,7 +10,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/jbrusegaard/gremlin-viewer/internal/gremlin"
+	"github.com/jbrusegaard/Graph-Visualizer/internal/gremlin"
 )
 
 // Option configures a Server.
