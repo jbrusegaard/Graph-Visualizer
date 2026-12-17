@@ -30,7 +30,9 @@ relationships — without writing throwaway traversals in Gremlin Console.
 go install github.com/jbrusegaard/gremlin-viewer/cmd/gremlin-viewer@latest
 ```
 
-Release binaries for macOS, Linux and Windows (amd64/arm64) are attached to GitHub releases.
+The built UI (`web/dist`) is committed so `go install` and `go build` embed a working UI without a
+Node toolchain. Release binaries for macOS, Linux and Windows (amd64/arm64) are attached to GitHub
+releases. When changing the UI, run `make web` and commit the refreshed `web/dist`.
 
 ## Usage
 
