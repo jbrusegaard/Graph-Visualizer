@@ -41,3 +41,39 @@ test('browse a label, inspect an element and navigate history', async ({ page })
   await page.getByRole('button', { name: '← Back' }).click()
   await expect(detail.locator('.detail-id')).toHaveText('alice')
 })
+
+test('graph view plots a page, expands a node and selects nodes', async ({ page }) => {
+  await page.goto('/')
+  await page.getByLabel('Server URL').fill('ws://127.0.0.1:18182/gremlin')
+  await page.getByRole('button', { name: 'Connect' }).click()
+  await page.getByRole('button', { name: /gvperson/ }).click()
+  const rows = page.locator('.element-table tbody tr')
+  await expect(rows).toHaveCount(3)
+  // Select Alice in the table so the graph starts with her selected.
+  await rows.filter({ hasText: 'Alice' }).click()
+  await expect(page.locator('.detail-id')).toHaveText('alice')
+
+  await page.getByRole('button', { name: 'Graph' }).click()
+  const legend = page.locator('.graph .legend')
+  await expect(legend).toContainText('gvperson')
+  await expect(legend).toContainText('3 nodes')
+
+  // Expand Alice: adds Apollo (project) via gvcreated.
+  await page.getByRole('button', { name: 'Expand' }).click()
+  await expect(legend).toContainText('4 nodes')
+  await expect(legend).toContainText('gvproject')
+
+  // Click the Apollo node on the canvas; its detail opens.
+  await page.waitForFunction(() => {
+    const host = document.querySelector('.graph-canvas') as any
+    return host && host.__cy && host.__cy.nodes().length === 4
+  })
+  const pos = await page.evaluate(() => {
+    const host = document.querySelector('.graph-canvas') as any
+    const rect = host.getBoundingClientRect()
+    const p = host.__cy.getElementById('string:p1').renderedPosition()
+    return { x: rect.left + p.x, y: rect.top + p.y }
+  })
+  await page.mouse.click(pos.x, pos.y)
+  await expect(page.locator('.detail-id')).toHaveText('p1')
+})

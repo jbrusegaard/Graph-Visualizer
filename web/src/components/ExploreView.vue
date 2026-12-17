@@ -3,14 +3,17 @@ import { computed, ref, watch } from 'vue'
 import { useConnectionsStore } from '../stores/connections'
 import { useSchemaStore } from '../stores/schema'
 import { useBrowseStore } from '../stores/browse'
+import { useGraphStore } from '../stores/graph'
 import ElementTable from './ElementTable.vue'
 import ElementDetail from './ElementDetail.vue'
+import GraphCanvas from './GraphCanvas.vue'
 import { idKey } from '../id'
-import type { GremlinID, Value } from '../api/types'
+import type { GremlinID, Value, Vertex } from '../api/types'
 
 const connections = useConnectionsStore()
 const schema = useSchemaStore()
 const browse = useBrowseStore()
+const graph = useGraphStore()
 
 const searchInput = ref('')
 const view = ref<'table' | 'graph'>('table')
@@ -21,7 +24,40 @@ watch(
     if (sel && connections.activeId) {
       view.value = 'table'
       searchInput.value = ''
+      graph.reset()
       void browse.selectLabel(connections.activeId, sel.kind, sel.label)
+    }
+  },
+)
+
+watch(
+  () => browse.selected,
+  (selected) => {
+    graph.select(selected ? idKey(selected.id) : null)
+  },
+)
+
+watch(view, (next) => {
+  if (next === 'graph' && connections.activeId && browse.kind === 'vertex') {
+    void graph.seedFromPage(connections.activeId, browse.elements)
+  }
+})
+
+watch(
+  () => browse.elements,
+  (elements) => {
+    if (view.value === 'graph' && connections.activeId && browse.kind === 'vertex') {
+      void graph.seedFromPage(connections.activeId, elements)
+    }
+  },
+)
+
+watch(
+  () => browse.detail,
+  (detail) => {
+    if (detail?.kind === 'edge' && detail.edge && connections.activeId) {
+      graph.select(idKey(detail.edge.edge.id))
+      void graph.seedFromEdge(connections.activeId, detail.edge.edge)
     }
   },
 )
@@ -81,6 +117,23 @@ function onNavigate(payload: { kind: 'vertex' | 'edge'; id: GremlinID }) {
   void browse.selectElement(connections.activeId, payload.kind, payload.id)
 }
 
+function onGraphSelect(vertex: Vertex) {
+  graph.select(idKey(vertex.id))
+  if (connections.activeId) {
+    void browse.selectElement(connections.activeId, 'vertex', vertex.id, vertex.label)
+  }
+}
+
+function onGraphExpand(vertex: Vertex) {
+  if (connections.activeId) {
+    void graph.expand(connections.activeId, vertex)
+  }
+}
+
+function onGraphCollapse(vertex: Vertex) {
+  graph.collapse(vertex)
+}
+
 function back() {
   if (connections.activeId) {
     void browse.back(connections.activeId)
@@ -115,8 +168,7 @@ function forward() {
             class="toggle"
             :class="{ active: view === 'graph' }"
             :aria-pressed="view === 'graph'"
-            disabled
-            title="Graph view arrives in the next step"
+            @click="view = 'graph'"
           >
             Graph
           </button>
@@ -145,19 +197,36 @@ function forward() {
     </header>
     <div class="explore-body">
       <div class="explore-results">
-        <p v-if="browse.error" class="error" role="alert">{{ browse.error }}</p>
-        <p v-else-if="browse.loading" class="hint">Loading…</p>
-        <p v-else-if="!browse.elements.length" class="hint">
-          {{ browse.search ? 'No elements match.' : 'This label has no elements.' }}
+        <p v-if="browse.error || graph.error" class="error" role="alert">
+          {{ browse.error || graph.error }}
         </p>
-        <ElementTable
-          v-else
-          :elements="browse.elements"
-          :kind="browse.kind"
-          :selected-key="selectedKey"
-          @select="onSelect"
-          @navigate="onNavigate"
-        />
+        <p v-else-if="browse.loading" class="hint">Loading…</p>
+        <template v-else-if="view === 'graph'">
+          <GraphCanvas
+            :nodes="graph.nodes"
+            :edges="graph.edges"
+            :selected-key="graph.selectedKey"
+            :layout="graph.layout"
+            @select="onGraphSelect"
+            @expand="onGraphExpand"
+            @collapse="onGraphCollapse"
+            @update:layout="graph.layout = $event"
+          />
+          <p v-if="graph.warning" class="warning" role="status">{{ graph.warning }}</p>
+        </template>
+        <template v-else>
+          <p v-if="!browse.elements.length" class="hint">
+            {{ browse.search ? 'No elements match.' : 'This label has no elements.' }}
+          </p>
+          <ElementTable
+            v-else
+            :elements="browse.elements"
+            :kind="browse.kind"
+            :selected-key="selectedKey"
+            @select="onSelect"
+            @navigate="onNavigate"
+          />
+        </template>
         <footer class="pager">
           <button
             type="button"
@@ -192,6 +261,7 @@ function forward() {
 
 .empty-state {
   display: block;
+  padding: var(--space-5);
 }
 
 .empty-state h2 {
@@ -249,11 +319,6 @@ function forward() {
   font-weight: 600;
 }
 
-.toggle:disabled {
-  opacity: 0.5;
-  cursor: default;
-}
-
 .search {
   display: flex;
   gap: var(--space-2);
@@ -284,6 +349,11 @@ function forward() {
 
 .range {
   color: var(--fg-muted);
+  font-size: var(--text-xs);
+}
+
+.warning {
+  color: var(--warn);
   font-size: var(--text-xs);
 }
 </style>
