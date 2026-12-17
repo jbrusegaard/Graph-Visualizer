@@ -321,7 +321,9 @@ func searchOr(keys []string) (string, map[string]any) {
 	for i, key := range keys {
 		name := fmt.Sprintf("k%d", i)
 		bindings[name] = key
-		fmt.Fprintf(&b, ", has(%s, TextP.containing(s))", name)
+		// asString() keeps TextP.containing from casting non-string property
+		// values (e.g. an integer age) to String and failing the whole query.
+		fmt.Fprintf(&b, ", values(%s).asString().is(TextP.containing(s))", name)
 	}
 	b.WriteString(")")
 	return b.String(), bindings

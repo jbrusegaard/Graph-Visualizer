@@ -1,0 +1,18 @@
+services:
+  gremlin-374:
+    build:
+      context: .
+      dockerfile: gremlin-config/Dockerfile
+      args:
+        GREMLIN_VERSION: "3.7.4"
+    ports:
+      - "127.0.0.1:18182:8182"
+
+  gremlin-381:
+    build:
+      context: .
+      dockerfile: gremlin-config/Dockerfile
+      args:
+        GREMLIN_VERSION: "3.8.1"
+    ports:
+      - "127.0.0.1:18183:8182"

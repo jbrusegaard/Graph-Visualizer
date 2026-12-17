@@ -27,6 +27,8 @@ func TestNormalizeScalars(t *testing.T) {
 		{"nan", math.NaN(), "double", "NaN"},
 		{"bigint", big.NewInt(123), "bigint", "123"},
 		{"bigintPtr", big.NewInt(456), "bigint", "456"},
+		{"bigdecimal", &gremlingo.BigDecimal{Scale: 1, UnscaledValue: big.NewInt(5)}, "double", 0.5},
+		{"bigdecimalValue", gremlingo.BigDecimal{Scale: 0, UnscaledValue: big.NewInt(42)}, "double", 42.0},
 		{"date", time.Date(2026, 1, 2, 3, 4, 5, 0, time.UTC), "date", "2026-01-02T03:04:05Z"},
 		{"uuid", uuid.MustParse("6ba7b810-9dad-11d1-80b4-00c04fd430c8"), "uuid", "6ba7b810-9dad-11d1-80b4-00c04fd430c8"},
 		{"nil", nil, "null", nil},

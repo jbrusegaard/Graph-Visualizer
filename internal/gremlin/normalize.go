@@ -43,6 +43,13 @@ func Normalize(v any) Value {
 			return scalarValue("null", nil)
 		}
 		return scalarValue("bigint", x.String())
+	case *gremlingo.BigDecimal:
+		if x == nil {
+			return scalarValue("null", nil)
+		}
+		return bigDecimalValue(x)
+	case gremlingo.BigDecimal:
+		return bigDecimalValue(&x)
 	case time.Time:
 		return scalarValue("date", x.Format(time.RFC3339Nano))
 	case uuid.UUID:
@@ -130,6 +137,27 @@ func floatValue(f float64) Value {
 	default:
 		return scalarValue("double", f)
 	}
+}
+
+func bigDecimalValue(d *gremlingo.BigDecimal) Value {
+	if d.UnscaledValue == nil {
+		return scalarValue("null", nil)
+	}
+	f := new(big.Float).SetInt(d.UnscaledValue)
+	if d.Scale != 0 {
+		scale := int64(d.Scale)
+		if scale < 0 {
+			scale = -scale
+		}
+		pow := new(big.Float).SetInt(new(big.Int).Exp(big.NewInt(10), big.NewInt(scale), nil))
+		if d.Scale > 0 {
+			f.Quo(f, pow)
+		} else {
+			f.Mul(f, pow)
+		}
+	}
+	out, _ := f.Float64()
+	return floatValue(out)
 }
 
 func pathValue(objects []any, labels []gremlingo.Set) Value {
