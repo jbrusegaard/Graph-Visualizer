@@ -2,6 +2,7 @@
 import TopBar from './TopBar.vue'
 import SchemaSidebar from './SchemaSidebar.vue'
 import ExploreView from './ExploreView.vue'
+import ConsoleView from './ConsoleView.vue'
 
 const tab = defineModel<'explore' | 'console'>('tab', { required: true })
 </script>
@@ -13,10 +14,7 @@ const tab = defineModel<'explore' | 'console'>('tab', { required: true })
       <SchemaSidebar />
       <main class="workspace-main">
         <ExploreView v-if="tab === 'explore'" />
-        <section v-else class="placeholder">
-          <h2>Console</h2>
-          <p class="hint">Run Gremlin against the connected server.</p>
-        </section>
+        <ConsoleView v-else />
       </main>
     </div>
   </div>
