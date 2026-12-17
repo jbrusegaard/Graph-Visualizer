@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import TopBar from './TopBar.vue'
 import SchemaSidebar from './SchemaSidebar.vue'
+import ExploreView from './ExploreView.vue'
 
 const tab = defineModel<'explore' | 'console'>('tab', { required: true })
 </script>
@@ -11,10 +12,7 @@ const tab = defineModel<'explore' | 'console'>('tab', { required: true })
     <div class="workspace-body">
       <SchemaSidebar />
       <main class="workspace-main">
-        <section v-if="tab === 'explore'" class="placeholder">
-          <h2>Explore</h2>
-          <p class="hint">Pick a label in the sidebar to browse its elements.</p>
-        </section>
+        <ExploreView v-if="tab === 'explore'" />
         <section v-else class="placeholder">
           <h2>Console</h2>
           <p class="hint">Run Gremlin against the connected server.</p>
@@ -40,7 +38,11 @@ const tab = defineModel<'explore' | 'console'>('tab', { required: true })
 .workspace-main {
   flex: 1;
   min-width: 0;
-  overflow: auto;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.placeholder {
   padding: var(--space-5);
 }
 

@@ -1,0 +1,140 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { createPinia, setActivePinia } from 'pinia'
+import { useBrowseStore } from './browse'
+import * as client from '../api/client'
+import type { ElementDetail, GremlinID, Value } from '../api/types'
+
+vi.mock('../api/client', () => ({
+  fetchElements: vi.fn(),
+  fetchElement: vi.fn(),
+}))
+
+const alice: GremlinID = { type: 'string', value: 'alice' }
+const bob: GremlinID = { type: 'string', value: 'bob' }
+const carol: GremlinID = { type: 'string', value: 'carol' }
+
+function vertexValue(id: GremlinID): Value {
+  return {
+    type: 'vertex',
+    id,
+    label: 'gvperson',
+    props: { name: [{ type: 'scalar', scalar: { kind: 'string', value: id.value } }] },
+  }
+}
+
+function detailFor(id: GremlinID): ElementDetail {
+  return {
+    kind: 'vertex',
+    vertex: {
+      vertex: { id, label: 'gvperson', props: {} },
+      outEdges: [],
+      inEdges: [],
+    },
+  }
+}
+
+beforeEach(() => {
+  setActivePinia(createPinia())
+  vi.clearAllMocks()
+})
+
+describe('browse store', () => {
+  it('selectLabel loads page 1', async () => {
+    vi.mocked(client.fetchElements).mockResolvedValue({ elements: [vertexValue(alice)], hasMore: false })
+    const store = useBrowseStore()
+    await store.selectLabel('c1', 'vertex', 'gvperson')
+    expect(client.fetchElements).toHaveBeenCalledWith('c1', {
+      kind: 'vertex',
+      label: 'gvperson',
+      offset: 0,
+      limit: 50,
+      search: undefined,
+    })
+    expect(store.elements).toHaveLength(1)
+    expect(store.label).toBe('gvperson')
+    expect(store.kind).toBe('vertex')
+  })
+
+  it('paginates forward and back with offsets', async () => {
+    vi.mocked(client.fetchElements).mockResolvedValue({ elements: [], hasMore: true })
+    const store = useBrowseStore()
+    store.limit = 2
+    await store.selectLabel('c1', 'vertex', 'gvperson')
+    await store.loadPage('c1', 2)
+    expect(client.fetchElements).toHaveBeenLastCalledWith('c1', {
+      kind: 'vertex',
+      label: 'gvperson',
+      offset: 2,
+      limit: 2,
+      search: undefined,
+    })
+    expect(store.offset).toBe(2)
+    await store.loadPage('c1', 0)
+    expect(store.offset).toBe(0)
+  })
+
+  it('applySearch resets the offset and passes the search term', async () => {
+    vi.mocked(client.fetchElements).mockResolvedValue({ elements: [], hasMore: false })
+    const store = useBrowseStore()
+    await store.selectLabel('c1', 'vertex', 'gvperson')
+    await store.loadPage('c1', 10)
+    await store.applySearch('c1', ' Ali ')
+    expect(client.fetchElements).toHaveBeenLastCalledWith('c1', {
+      kind: 'vertex',
+      label: 'gvperson',
+      offset: 0,
+      limit: 50,
+      search: 'Ali',
+    })
+    expect(store.search).toBe('Ali')
+    expect(store.offset).toBe(0)
+  })
+
+  it('selectElement fetches detail and pushes history', async () => {
+    vi.mocked(client.fetchElement).mockImplementation(async (_c, req) => detailFor(req.id))
+    const store = useBrowseStore()
+    await store.selectElement('c1', 'vertex', alice)
+    expect(store.detail).toEqual(detailFor(alice))
+    expect(store.selected).toEqual({ kind: 'vertex', id: alice, label: undefined })
+    expect(store.history).toHaveLength(1)
+    expect(store.historyIndex).toBe(0)
+  })
+
+  it('back and forward re-fetch and move the history index', async () => {
+    vi.mocked(client.fetchElement).mockImplementation(async (_c, req) => detailFor(req.id))
+    const store = useBrowseStore()
+    await store.selectElement('c1', 'vertex', alice)
+    await store.selectElement('c1', 'vertex', bob)
+    expect(store.history).toHaveLength(2)
+    expect(store.historyIndex).toBe(1)
+
+    await store.back('c1')
+    expect(client.fetchElement).toHaveBeenLastCalledWith('c1', { kind: 'vertex', id: alice })
+    expect(store.historyIndex).toBe(0)
+    expect(store.detail).toEqual(detailFor(alice))
+
+    await store.forward('c1')
+    expect(client.fetchElement).toHaveBeenLastCalledWith('c1', { kind: 'vertex', id: bob })
+    expect(store.historyIndex).toBe(1)
+    expect(store.detail).toEqual(detailFor(bob))
+  })
+
+  it('a new selection truncates forward history', async () => {
+    vi.mocked(client.fetchElement).mockImplementation(async (_c, req) => detailFor(req.id))
+    const store = useBrowseStore()
+    await store.selectElement('c1', 'vertex', alice)
+    await store.selectElement('c1', 'vertex', bob)
+    await store.back('c1')
+    await store.selectElement('c1', 'vertex', carol)
+    expect(store.history.map((h) => h.id.value)).toEqual(['alice', 'carol'])
+    expect(store.historyIndex).toBe(1)
+  })
+
+  it('records errors from fetchElements', async () => {
+    vi.mocked(client.fetchElements).mockRejectedValue(new Error('elements boom'))
+    const store = useBrowseStore()
+    await store.selectLabel('c1', 'vertex', 'gvperson')
+    expect(store.error).toBe('elements boom')
+    expect(store.loading).toBe(false)
+  })
+})
