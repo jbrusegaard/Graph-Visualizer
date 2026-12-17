@@ -18,6 +18,8 @@ vi.mock('@codemirror/state', () => ({ EditorState: { create: () => ({}) } }))
 vi.mock('@codemirror/commands', () => ({ defaultKeymap: [] }))
 vi.mock('@codemirror/language', () => ({ StreamLanguage: { define: () => ({}) } }))
 vi.mock('@codemirror/legacy-modes/mode/groovy', () => ({ groovy: {} }))
+vi.mock('../gremlin/completion', () => ({ gremlinAutocompletion: () => ({}) }))
+vi.mock('../gremlin/hint', () => ({ gremlinHint: () => ({}) }))
 vi.mock('cytoscape', () => {
   const fn: any = vi.fn(() => ({
     on: vi.fn(),

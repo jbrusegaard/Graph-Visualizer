@@ -7,6 +7,9 @@ import { StreamLanguage } from '@codemirror/language'
 import { groovy } from '@codemirror/legacy-modes/mode/groovy'
 import { useConnectionsStore } from '../stores/connections'
 import { useConsoleStore } from '../stores/console'
+import { useSchemaStore } from '../stores/schema'
+import { gremlinAutocompletion } from '../gremlin/completion'
+import { gremlinHint } from '../gremlin/hint'
 import { flattenResults } from '../consoleResult'
 import { idKey } from '../id'
 import ValueView from './ValueView.vue'
@@ -15,6 +18,7 @@ import type { Edge, Vertex } from '../api/types'
 
 const connections = useConnectionsStore()
 const store = useConsoleStore()
+const schema = useSchemaStore()
 
 const editorHost = ref<HTMLDivElement | null>(null)
 const resultView = ref<'table' | 'graph' | 'raw'>('table')
@@ -36,6 +40,8 @@ onMounted(() => {
       doc: store.script,
       extensions: [
         StreamLanguage.define(groovy),
+        gremlinAutocompletion(() => schema.schema),
+        gremlinHint(),
         keymap.of([
           {
             key: 'Mod-Enter',
@@ -55,6 +61,39 @@ onMounted(() => {
           '&': { height: '110px', fontSize: '12px' },
           '.cm-scroller': { fontFamily: 'var(--font-mono)' },
           '.cm-content': { padding: '8px' },
+          '.cm-tooltip': {
+            background: 'var(--bg-panel)',
+            color: 'var(--fg)',
+            border: '1px solid var(--border)',
+            borderRadius: 'var(--radius)',
+          },
+          '.cm-tooltip-autocomplete': {
+            fontFamily: 'var(--font-mono)',
+            fontSize: '12px',
+            boxShadow: '0 6px 18px rgba(0, 0, 0, 0.18)',
+          },
+          '.cm-tooltip-autocomplete > ul': {
+            fontFamily: 'inherit',
+          },
+          '.cm-tooltip-autocomplete > ul > li[aria-selected]': {
+            background: 'var(--accent-soft)',
+            color: 'var(--fg)',
+          },
+          '.cm-completionDetail': {
+            color: 'var(--fg-muted)',
+            fontStyle: 'normal',
+            marginLeft: '8px',
+          },
+          '.cm-completionInfo': {
+            background: 'var(--bg-panel)',
+            color: 'var(--fg)',
+            padding: '6px 8px',
+            maxWidth: '360px',
+            whiteSpace: 'pre-wrap',
+          },
+          '.cm-completionIcon': {
+            color: 'var(--fg-muted)',
+          },
         }),
       ],
     }),
