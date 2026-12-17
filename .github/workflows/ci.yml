@@ -12,6 +12,7 @@ jobs:
       - uses: actions/setup-go@v5
         with:
           go-version: "1.25"
+          cache: true
       - run: go vet ./...
       - run: go test ./...
 
@@ -30,3 +31,16 @@ jobs:
       - run: npm ci
       - run: npm run build
       - run: npm test -- --run
+
+  integration:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: "1.25"
+          cache: true
+      - run: docker compose -f docker-compose.test.yml up -d --build
+      - run: go test -count=1 -tags integration ./internal/integration/...
+      - if: always()
+        run: docker compose -f docker-compose.test.yml down

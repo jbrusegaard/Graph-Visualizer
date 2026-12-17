@@ -15,9 +15,9 @@ vet:
 
 test-int:
 	docker compose -f docker-compose.test.yml up -d
-	go test -tags integration ./internal/integration/...
+	go test -count=1 -tags integration ./internal/integration/...
 
 e2e: build
 	docker compose -f docker-compose.test.yml up -d
-	go test -tags integration -run TestSeedFixture ./internal/integration
+	go test -count=1 -tags integration -run TestSeedFixture ./internal/integration
 	cd web && npx playwright test
