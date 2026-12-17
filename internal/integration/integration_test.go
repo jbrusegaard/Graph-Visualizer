@@ -32,9 +32,9 @@ func testTargets() []target {
 }
 
 type fixture struct {
-	alice, bob, carol gremlin.ID
-	apollo, borealis  gremlin.ID
-	knowsAB, knowsBA  gremlin.ID
+	alice, bob, carol    gremlin.ID
+	apollo, borealis     gremlin.ID
+	knowsAB, knowsBA     gremlin.ID
 	createdAP, createdBP gremlin.ID
 }
 

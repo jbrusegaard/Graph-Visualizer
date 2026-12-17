@@ -2,11 +2,15 @@ package server
 
 import (
 	"bytes"
+	"context"
 	"io/fs"
 	"net/http"
 	"path"
 	"strings"
+	"sync"
 	"time"
+
+	"github.com/jbrusegaard/gremlin-viewer/internal/gremlin"
 )
 
 // Option configures a Server.
@@ -14,13 +18,21 @@ type Option func(*Server)
 
 // Server serves the embedded UI and the local JSON API.
 type Server struct {
-	ui   fs.FS
-	opts []Option
+	ui    fs.FS
+	dial  Dialer
+	mu    sync.Mutex
+	conns map[string]*connEntry
 }
 
 // New builds a Server that serves the UI from ui.
 func New(ui fs.FS, opts ...Option) *Server {
-	s := &Server{ui: ui}
+	s := &Server{
+		ui: ui,
+		dial: func(ctx context.Context, cfg gremlin.Config) (Backend, error) {
+			return gremlin.Dial(ctx, cfg)
+		},
+		conns: make(map[string]*connEntry),
+	}
 	for _, opt := range opts {
 		opt(s)
 	}
@@ -29,10 +41,13 @@ func New(ui fs.FS, opts ...Option) *Server {
 
 // Handler returns the HTTP handler for the UI and the API.
 func (s *Server) Handler() http.Handler {
-	mux := http.NewServeMux()
-	mux.HandleFunc("GET /api/health", s.handleHealth)
-	mux.HandleFunc("/", s.handleUI)
-	return mux
+	root := http.NewServeMux()
+	root.HandleFunc("GET /api/health", s.handleHealth)
+	api := http.NewServeMux()
+	s.registerAPI(api)
+	root.Handle("/api/", loopbackGuard(api))
+	root.HandleFunc("/", s.handleUI)
+	return root
 }
 
 func (s *Server) handleHealth(w http.ResponseWriter, _ *http.Request) {

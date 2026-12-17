@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"flag"
 	"fmt"
 	"io/fs"
@@ -12,6 +13,7 @@ import (
 	"runtime"
 	"time"
 
+	"github.com/jbrusegaard/gremlin-viewer/internal/gremlin"
 	"github.com/jbrusegaard/gremlin-viewer/internal/server"
 	"github.com/jbrusegaard/gremlin-viewer/web"
 )
@@ -33,7 +35,9 @@ func main() {
 	if err != nil {
 		log.Fatal(err)
 	}
-	srv := server.New(ui)
+	srv := server.New(ui, server.WithDialer(func(ctx context.Context, cfg gremlin.Config) (server.Backend, error) {
+		return gremlin.Dial(ctx, cfg)
+	}))
 	listenURL := "http://" + ln.Addr().String() + "/"
 	if *gremlinURL != "" {
 		listenURL += "?url=" + url.QueryEscape(*gremlinURL)
