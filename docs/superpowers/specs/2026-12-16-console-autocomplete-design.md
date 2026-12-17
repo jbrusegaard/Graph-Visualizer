@@ -79,8 +79,8 @@ New frontend module `web/src/gremlin/`:
 
 The hint shows the chain's emitted type: element steps show `Vertex`/`Edge`/`VertexProperty`;
 value steps show `String`, `Number`, `Boolean`, `Object`, `Map<String, List<Object>>` (`valueMap`),
-`List<Vertex>` (`fold`/`toList`), `Path`; terminal `next()` unwraps the traversal to its element
-type, `toList()`/`toSet()` produce `List<T>`/`Set<T>`, `count()`/`sum()`/`max()` → `Number`,
+`List<Vertex>` (`fold`/`toList`), `Path`; terminal `next()` returns the traversal's emitted value
+(a folded list stays a list), `toList()`/`toSet()` produce `List<T>`/`Set<T>`, `count()`/`sum()`/`max()` → `Number`,
 `iterate()` → no hint.
 
 ## What's left to the builder
