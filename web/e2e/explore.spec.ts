@@ -42,6 +42,21 @@ test('browse a label, inspect an element and navigate history', async ({ page })
   await expect(detail.locator('.detail-id')).toHaveText('alice')
 })
 
+test('selecting a label from the Console tab loads it in Explore', async ({ page }) => {
+  await page.goto('/')
+  await page.getByLabel('Server URL').fill('ws://127.0.0.1:18182/gremlin')
+  await page.getByRole('button', { name: 'Connect' }).click()
+  await expect(page.getByRole('button', { name: /gvperson/ })).toBeVisible()
+
+  await page.getByRole('button', { name: 'Console' }).click()
+  await page.getByRole('button', { name: /gvproject/ }).click()
+  await page.getByRole('button', { name: 'Explore' }).click()
+
+  const table = page.locator('.element-table')
+  await expect(table).toContainText('Apollo')
+  await expect(table).toContainText('Borealis')
+})
+
 test('graph view plots a page, expands a node and selects nodes', async ({ page }) => {
   await page.goto('/')
   await page.getByLabel('Server URL').fill('ws://127.0.0.1:18182/gremlin')

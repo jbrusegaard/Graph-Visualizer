@@ -61,6 +61,8 @@ talks WebSocket (`ws://` / `wss://`), supports basic auth and one traversal sour
 - Browse queries and Console scripts are submitted as **scripts** (never client-built bytecode), so
   they are evaluated by the server's own version — this avoids the 3.7/3.8 `Iterate()`/`discard()`
   bytecode pairing trap. All user values (IDs, labels, search text, offsets) travel as bindings.
+  In `/api/.../query` bindings, JSON integers are sent as Gremlin `Long` (`int64`) and fractional
+  numbers as `Double` (`float64`), so numeric IDs match.
 - Vertex property reads use `valueMap()`-style projections rather than `elementMap()`, because
   `elementMap()` on 3.8.1 silently collapses SET-cardinality properties to the last value.
 - **Auth caveat:** with gremlin-go, a server that requires authentication but receives no credentials

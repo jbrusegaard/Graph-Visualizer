@@ -80,4 +80,37 @@ describe('GraphCanvas', () => {
     })
     expect(wrapper.text()).toContain('No nodes')
   })
+
+  it('caps rendered nodes at 500 and warns when clipping', () => {
+    mocks.created.length = 0
+    const nodes: Vertex[] = Array.from({ length: 502 }, (_, i) => ({
+      id: { type: 'string', value: `n${i}` },
+      label: 'gvperson',
+      props: {},
+    }))
+    const edges: Edge[] = [
+      {
+        id: { type: 'string', value: 'e1' },
+        label: 'gvknows',
+        outV: { type: 'string', value: 'n0' },
+        inV: { type: 'string', value: 'n1' },
+      },
+      {
+        id: { type: 'string', value: 'e2' },
+        label: 'gvknows',
+        outV: { type: 'string', value: 'n0' },
+        inV: { type: 'string', value: 'n501' },
+      },
+    ]
+    const wrapper = mount(GraphCanvas, {
+      props: { nodes, edges, selectedKey: null, layout: 'fcose' },
+    })
+    const elements = mocks.created[0].elements as any[]
+    const nodeEls = elements.filter((e) => !e.data.source)
+    const edgeEls = elements.filter((e) => e.data.source)
+    expect(nodeEls).toHaveLength(500)
+    expect(edgeEls).toHaveLength(1)
+    expect(wrapper.text()).toContain('502')
+    expect(wrapper.text()).toContain('500')
+  })
 })

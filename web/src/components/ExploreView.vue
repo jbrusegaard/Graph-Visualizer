@@ -19,14 +19,10 @@ const searchInput = ref('')
 const view = ref<'table' | 'graph'>('table')
 
 watch(
-  () => schema.selected,
-  (sel) => {
-    if (sel && connections.activeId) {
-      view.value = 'table'
-      searchInput.value = ''
-      graph.reset()
-      void browse.selectLabel(connections.activeId, sel.kind, sel.label)
-    }
+  () => [browse.kind, browse.label],
+  () => {
+    view.value = 'table'
+    searchInput.value = ''
   },
 )
 

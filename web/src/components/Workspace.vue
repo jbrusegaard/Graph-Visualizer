@@ -1,10 +1,32 @@
 <script setup lang="ts">
+import { watch } from 'vue'
 import TopBar from './TopBar.vue'
 import SchemaSidebar from './SchemaSidebar.vue'
 import ExploreView from './ExploreView.vue'
 import ConsoleView from './ConsoleView.vue'
+import { useConnectionsStore } from '../stores/connections'
+import { useSchemaStore } from '../stores/schema'
+import { useBrowseStore } from '../stores/browse'
+import { useGraphStore } from '../stores/graph'
 
 const tab = defineModel<'explore' | 'console'>('tab', { required: true })
+
+const connections = useConnectionsStore()
+const schema = useSchemaStore()
+const browse = useBrowseStore()
+const graph = useGraphStore()
+
+// Sidebar selection must load the label even while the Console tab is active
+// (ExploreView is unmounted then), so the reaction lives on the always-mounted workspace.
+watch(
+  () => schema.selected,
+  (sel) => {
+    if (sel && connections.activeId) {
+      graph.reset()
+      void browse.selectLabel(connections.activeId, sel.kind, sel.label)
+    }
+  },
+)
 </script>
 
 <template>

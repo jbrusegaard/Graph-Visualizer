@@ -9,6 +9,10 @@ import { labelColor } from '../colors'
 
 type GraphLayout = 'fcose' | 'concentric' | 'grid'
 
+// The canvas renders at most this many nodes regardless of who supplies them
+// (Explore page seeding, Console results, neighbor expansion).
+const MAX_NODES = 500
+
 const props = defineProps<{
   nodes: Vertex[]
   edges: Edge[]
@@ -35,9 +39,12 @@ const container = ref<HTMLDivElement | null>(null)
 let cy: cytoscape.Core | null = null
 const nodeByKey = new Map<string, Vertex>()
 
+const visibleNodes = computed(() => props.nodes.slice(0, MAX_NODES))
+const clippedCount = computed(() => Math.max(0, props.nodes.length - MAX_NODES))
+
 const labelCounts = computed(() => {
   const counts = new Map<string, number>()
-  for (const n of props.nodes) {
+  for (const n of visibleNodes.value) {
     counts.set(n.label, (counts.get(n.label) ?? 0) + 1)
   }
   return Array.from(counts.entries())
@@ -49,7 +56,7 @@ const selectedVertex = computed(() => {
   if (!props.selectedKey) {
     return null
   }
-  return props.nodes.find((n) => idKey(n.id) === props.selectedKey) ?? null
+  return visibleNodes.value.find((n) => idKey(n.id) === props.selectedKey) ?? null
 })
 
 function layoutOptions(name: string): cytoscape.LayoutOptions {
@@ -71,7 +78,7 @@ function layoutOptions(name: string): cytoscape.LayoutOptions {
 function buildElements(): cytoscape.ElementDefinition[] {
   const elements: cytoscape.ElementDefinition[] = []
   const nodeIds = new Set<string>()
-  for (const n of props.nodes) {
+  for (const n of visibleNodes.value) {
     const key = idKey(n.id)
     nodeIds.add(key)
     elements.push({
@@ -169,7 +176,7 @@ function createCy() {
   if (!el) {
     return
   }
-  if (!props.nodes.length) {
+  if (!visibleNodes.value.length) {
     cy?.destroy()
     cy = null
     return
@@ -177,7 +184,7 @@ function createCy() {
   ensureFcose()
   cy?.destroy()
   nodeByKey.clear()
-  for (const n of props.nodes) {
+  for (const n of visibleNodes.value) {
     nodeByKey.set(idKey(n.id), n)
   }
   cy = cytoscape({
@@ -270,9 +277,12 @@ onBeforeUnmount(() => {
           <span class="mono">{{ item.label }}</span>
           <span class="legend-count mono">{{ item.count }}</span>
         </span>
-        <span class="node-total mono">{{ nodes.length }} nodes</span>
+        <span class="node-total mono">{{ visibleNodes.length }} nodes</span>
       </span>
     </div>
+    <p v-if="clippedCount > 0" class="graph-warning" role="status">
+      Showing the first {{ MAX_NODES }} of {{ nodes.length }} nodes.
+    </p>
     <p v-if="!nodes.length" class="hint graph-empty">
       No nodes to show. Select a vertex label in the sidebar to plot its page.
     </p>
@@ -339,6 +349,11 @@ onBeforeUnmount(() => {
   border: 1px dashed var(--border);
   border-radius: var(--radius);
   background: var(--bg-panel);
+}
+
+.graph-warning {
+  color: var(--warn);
+  font-size: var(--text-xs);
 }
 
 .graph-canvas {

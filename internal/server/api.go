@@ -308,6 +308,10 @@ func (s *Server) handleQuery(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "script is required")
 		return
 	}
+	// Plain JSON decoding turns every number into float64, which reaches the
+	// server as a Double and never matches Long/Integer IDs or values. Keep
+	// integral numbers as int64 and fractional ones as float64.
+	req.Bindings = normalizeBindings(req.Bindings)
 	if req.TimeoutMs <= 0 {
 		req.TimeoutMs = 30000
 	}
@@ -330,10 +334,49 @@ func (s *Server) handleQuery(w http.ResponseWriter, r *http.Request) {
 
 func decodeJSON(r *http.Request, dst any) error {
 	dec := json.NewDecoder(io.LimitReader(r.Body, 1<<20))
+	dec.UseNumber()
 	if err := dec.Decode(dst); err != nil {
 		return fmt.Errorf("invalid JSON body: %w", err)
 	}
 	return nil
+}
+
+func normalizeBindings(in map[string]any) map[string]any {
+	if len(in) == 0 {
+		return in
+	}
+	out := make(map[string]any, len(in))
+	for k, v := range in {
+		out[k] = normalizeBindingValue(v)
+	}
+	return out
+}
+
+func normalizeBindingValue(v any) any {
+	switch x := v.(type) {
+	case json.Number:
+		if n, err := x.Int64(); err == nil {
+			return n
+		}
+		if f, err := x.Float64(); err == nil {
+			return f
+		}
+		return x.String()
+	case map[string]any:
+		out := make(map[string]any, len(x))
+		for k, vv := range x {
+			out[k] = normalizeBindingValue(vv)
+		}
+		return out
+	case []any:
+		out := make([]any, len(x))
+		for i, vv := range x {
+			out[i] = normalizeBindingValue(vv)
+		}
+		return out
+	default:
+		return v
+	}
 }
 
 func writeJSON(w http.ResponseWriter, status int, v any) {

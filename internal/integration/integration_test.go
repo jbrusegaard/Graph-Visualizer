@@ -32,10 +32,12 @@ func testTargets() []target {
 }
 
 type fixture struct {
-	alice, bob, carol    gremlin.ID
-	apollo, borealis     gremlin.ID
-	knowsAB, knowsBA     gremlin.ID
-	createdAP, createdBP gremlin.ID
+	alice, bob, carol     gremlin.ID
+	apollo, borealis      gremlin.ID
+	intVertex, uuidVertex gremlin.ID
+	knowsAB, knowsBA      gremlin.ID
+	createdAP, createdBP  gremlin.ID
+	linkInt, linkUUID     gremlin.ID
 }
 
 var (
@@ -137,6 +139,8 @@ func seedFixture(conn *gremlin.Conn) (fixture, error) {
 		{`g.addV('gvperson').property(T.id, 1001L).property('name', 'Carol').property('age', 28).next()`, &fx.carol},
 		{`g.addV('gvproject').property(T.id, 'p1').property('name', 'Apollo').next()`, &fx.apollo},
 		{`g.addV('gvproject').property(T.id, 'p2').property('name', 'Borealis').next()`, &fx.borealis},
+		{`g.addV('gvtyped').property(T.id, 7).property('name', 'Int Vertex').next()`, &fx.intVertex},
+		{`g.addV('gvtyped').property(T.id, java.util.UUID.fromString('6ba7b810-9dad-11d1-80b4-00c04fd430c8')).property('name', 'UUID Vertex').next()`, &fx.uuidVertex},
 	}
 	for _, v := range vertices {
 		id, err := addAndGetID(conn, v.script)
@@ -153,6 +157,8 @@ func seedFixture(conn *gremlin.Conn) (fixture, error) {
 		{`g.V('bob').addE('gvknows').to(__.V('alice')).property('weight', 0.9).next()`, &fx.knowsBA},
 		{`g.V('alice').addE('gvcreated').to(__.V('p1')).property('weight', 1.0).next()`, &fx.createdAP},
 		{`g.V('bob').addE('gvcreated').to(__.V('p2')).property('weight', 2.0).next()`, &fx.createdBP},
+		{`g.V(7).addE('gvlink').to(__.V(java.util.UUID.fromString('6ba7b810-9dad-11d1-80b4-00c04fd430c8'))).next()`, &fx.linkInt},
+		{`g.V(java.util.UUID.fromString('6ba7b810-9dad-11d1-80b4-00c04fd430c8')).addE('gvlink').to(__.V(7)).next()`, &fx.linkUUID},
 	}
 	for _, e := range edges {
 		id, err := addAndGetID(conn, e.script)
@@ -524,6 +530,52 @@ func TestQueryConsole(t *testing.T) {
 		tags := mapLookup(res.Results[0], "tags")
 		if tags == nil || len(tags.Items) != 2 {
 			t.Fatalf("valueMap tags = %+v, want alpha+beta", tags)
+		}
+	})
+}
+
+func TestTypedIDRoundTrip(t *testing.T) {
+	forEachServer(t, func(t *testing.T, conn *gremlin.Conn, fx fixture) {
+		ctx := context.Background()
+		if fx.intVertex.Type != "int" || fx.uuidVertex.Type != "uuid" {
+			t.Fatalf("fixture ID types = %q, %q; want int, uuid", fx.intVertex.Type, fx.uuidVertex.Type)
+		}
+		rows, err := conn.Elements(ctx, gremlin.ElementsRequest{Kind: "vertex", Label: "gvtyped", Offset: 0, Limit: 10})
+		if err != nil {
+			t.Fatalf("Elements: %v", err)
+		}
+		if !hasValueID(rows.Elements, fx.intVertex) || !hasValueID(rows.Elements, fx.uuidVertex) {
+			t.Fatalf("typed elements = %+v", rows.Elements)
+		}
+		for _, id := range []gremlin.ID{fx.intVertex, fx.uuidVertex} {
+			detail, err := conn.Element(ctx, gremlin.ElementRequest{Kind: "vertex", ID: id})
+			if err != nil {
+				t.Fatalf("Element(%+v): %v", id, err)
+			}
+			if detail.Vertex == nil || detail.Vertex.Vertex.ID != id {
+				t.Fatalf("Element(%+v) = %+v", id, detail.Vertex)
+			}
+		}
+		nbInt, err := conn.Neighbors(ctx, gremlin.NeighborsRequest{ID: fx.intVertex, Direction: "out"})
+		if err != nil {
+			t.Fatalf("Neighbors(int): %v", err)
+		}
+		if !hasVertex(nbInt.Nodes, fx.uuidVertex) || len(nbInt.Edges) != 1 || !hasEdge(nbInt.Edges, fx.linkInt) {
+			t.Fatalf("Neighbors(int) = %+v", nbInt)
+		}
+		nbUUID, err := conn.Neighbors(ctx, gremlin.NeighborsRequest{ID: fx.uuidVertex, Direction: "out"})
+		if err != nil {
+			t.Fatalf("Neighbors(uuid): %v", err)
+		}
+		if !hasVertex(nbUUID.Nodes, fx.intVertex) || len(nbUUID.Edges) != 1 || !hasEdge(nbUUID.Edges, fx.linkUUID) {
+			t.Fatalf("Neighbors(uuid) = %+v", nbUUID)
+		}
+		sub, err := conn.Subgraph(ctx, []gremlin.ID{fx.intVertex, fx.uuidVertex})
+		if err != nil {
+			t.Fatalf("Subgraph: %v", err)
+		}
+		if len(sub.Nodes) != 2 || !hasVertex(sub.Nodes, fx.intVertex) || !hasVertex(sub.Nodes, fx.uuidVertex) || len(sub.Edges) != 2 || !hasEdge(sub.Edges, fx.linkInt) || !hasEdge(sub.Edges, fx.linkUUID) {
+			t.Fatalf("Subgraph = %+v", sub)
 		}
 	})
 }

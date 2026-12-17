@@ -333,6 +333,32 @@ func TestQueryErrorIs502(t *testing.T) {
 	}
 }
 
+func TestQueryBindingsPreserveNumberTypes(t *testing.T) {
+	env := newTestEnv(t)
+	id := env.connect(t)
+	rec := env.do(t, http.MethodPost, "/api/connections/"+id+"/query", testHost, "", map[string]any{
+		"script": "g.V().hasId(v0)",
+		"bindings": map[string]any{
+			"v0":    1001,
+			"ratio": 0.5,
+			"name":  "alice",
+		},
+	})
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status = %d body = %s", rec.Code, rec.Body.String())
+	}
+	b := env.backend.queryReq.Bindings
+	if v, ok := b["v0"].(int64); !ok || v != 1001 {
+		t.Fatalf("v0 = %#v (%T), want int64(1001)", b["v0"], b["v0"])
+	}
+	if v, ok := b["ratio"].(float64); !ok || v != 0.5 {
+		t.Fatalf("ratio = %#v (%T), want float64(0.5)", b["ratio"], b["ratio"])
+	}
+	if v, ok := b["name"].(string); !ok || v != "alice" {
+		t.Fatalf("name = %#v (%T), want string", b["name"], b["name"])
+	}
+}
+
 func TestUnknownConnectionIs404(t *testing.T) {
 	env := newTestEnv(t)
 	for _, tc := range []struct{ method, path string }{
