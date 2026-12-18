@@ -6,6 +6,8 @@ import type { Edge, Vertex } from '../api/types'
 import { displayName } from '../display'
 import { idKey } from '../id'
 import { labelColor } from '../colors'
+import { graphThemeColors } from '../graphTheme'
+import { resolvedTheme } from '../theme'
 
 type GraphLayout = 'fcose' | 'concentric' | 'grid'
 
@@ -110,38 +112,39 @@ function buildElements(): cytoscape.ElementDefinition[] {
 }
 
 function buildStyles(): cytoscape.StylesheetJson {
+  const colors = graphThemeColors(resolvedTheme.value)
   return [
     {
       selector: 'node',
       style: {
         'background-color': 'data(color)',
         label: 'data(label)',
-        color: '#1f2933',
+        color: colors.foreground,
         'font-size': 11,
         'font-family': 'ui-monospace, monospace',
         'text-valign': 'bottom',
         'text-margin-y': 4,
-        'text-outline-color': '#ffffff',
+        'text-outline-color': colors.outline,
         'text-outline-width': 2,
         width: 26,
         height: 26,
         'border-width': 1,
-        'border-color': '#ffffff',
+        'border-color': colors.outline,
       },
     },
     {
       selector: 'node:selected',
       style: {
         'border-width': 3,
-        'border-color': '#0f766e',
+        'border-color': colors.selected,
       },
     },
     {
       selector: 'edge',
       style: {
         width: 1.5,
-        'line-color': '#9aa5b1',
-        'target-arrow-color': '#9aa5b1',
+        'line-color': colors.edge,
+        'target-arrow-color': colors.edge,
         'target-arrow-shape': 'triangle',
         'curve-style': 'bezier',
         'arrow-scale': 0.8,
@@ -153,8 +156,8 @@ function buildStyles(): cytoscape.StylesheetJson {
         label: 'data(label)',
         'font-size': 10,
         'font-family': 'ui-monospace, monospace',
-        color: '#1f2933',
-        'text-background-color': '#ffffff',
+        color: colors.foreground,
+        'text-background-color': colors.labelBackground,
         'text-background-opacity': 0.9,
         'text-background-padding': '2px',
       },
@@ -255,6 +258,9 @@ watch(
   () => props.selectedKey,
   () => applySelection(),
 )
+watch(resolvedTheme, () => {
+  cy?.style(buildStyles())
+})
 watch(
   () => props.layout,
   (name) => {
