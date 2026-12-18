@@ -97,15 +97,29 @@ onMounted(() => {
           }
         }),
         EditorView.theme({
-          '&': { minHeight: '34px', fontSize: '12px' },
+          '&': {
+            minHeight: '34px',
+            fontSize: '12px',
+            backgroundColor: 'var(--bg-panel)',
+            color: 'var(--fg)',
+          },
           '.cm-scroller': {
             maxHeight: '140px',
             overflow: 'auto',
             fontFamily: 'var(--font-mono)',
           },
-          '.cm-content': { padding: '6px 8px' },
+          '.cm-content': {
+            padding: '6px 8px',
+            caretColor: 'var(--focus)',
+          },
+          '.cm-cursor, .cm-dropCursor': {
+            borderLeftColor: 'var(--focus)',
+          },
+          '&.cm-focused .cm-selectionBackground, .cm-selectionBackground, ::selection': {
+            backgroundColor: 'var(--accent-soft) !important',
+          },
           '.cm-tooltip': {
-            background: 'var(--bg-panel)',
+            backgroundColor: 'var(--bg-panel)',
             color: 'var(--fg)',
             border: '1px solid var(--border)',
             borderRadius: 'var(--radius)',

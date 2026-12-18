@@ -1,15 +1,17 @@
 import { describe, expect, it, vi } from 'vitest'
 import { mount } from '@vue/test-utils'
+import { nextTick } from 'vue'
 import GraphCanvas from './GraphCanvas.vue'
 import type { Edge, Vertex } from '../api/types'
+import { resolvedTheme } from '../theme'
 
-const mocks = vi.hoisted(() => ({ created: [] as any[] }))
+const mocks = vi.hoisted(() => ({ created: [] as any[], instances: [] as any[] }))
 const handlers: Record<string, (evt: any) => void> = {}
 
 vi.mock('cytoscape', () => {
   const fn: any = vi.fn((opts: any) => {
     mocks.created.push(opts)
-    return {
+    const instance = {
       on: vi.fn((event: string, selector: string, cb: (evt: any) => void) => {
         handlers[`${event}:${selector}`] = cb
       }),
@@ -18,7 +20,10 @@ vi.mock('cytoscape', () => {
       getElementById: vi.fn(() => ({ select: vi.fn() })),
       fit: vi.fn(),
       layout: vi.fn(() => ({ run: vi.fn() })),
+      style: vi.fn(),
     }
+    mocks.instances.push(instance)
+    return instance
   })
   fn.use = vi.fn()
   return { default: fn }
@@ -123,5 +128,53 @@ describe('GraphCanvas', () => {
     expect(edgeEls).toHaveLength(1)
     expect(wrapper.text()).toContain('502')
     expect(wrapper.text()).toContain('500')
+  })
+
+  it('updates graph styles without recreating the graph when the theme changes', async () => {
+    mocks.created.length = 0
+    mocks.instances.length = 0
+    resolvedTheme.value = 'light'
+    const wrapper = mount(GraphCanvas, {
+      props: { nodes: [alice, bob], edges: [edge], selectedKey: null, layout: 'fcose' },
+    })
+    const instance = mocks.instances[0]
+    const elements = mocks.created[0].elements
+    instance.style.mockClear()
+    instance.elements.mockClear()
+    instance.destroy.mockClear()
+    instance.layout.mockClear()
+
+    resolvedTheme.value = 'dark'
+    await nextTick()
+
+    expect(mocks.created).toHaveLength(1)
+    expect(mocks.created[0].elements).toBe(elements)
+    expect(instance.style).toHaveBeenCalledTimes(1)
+    expect(instance.elements).not.toHaveBeenCalled()
+    expect(instance.destroy).not.toHaveBeenCalled()
+    expect(instance.layout).not.toHaveBeenCalled()
+
+    const styles = instance.style.mock.calls[0][0] as any[]
+    const node = styles.find((style) => style.selector === 'node')
+    const selected = styles.find((style) => style.selector === 'node:selected')
+    const edgeStyle = styles.find((style) => style.selector === 'edge')
+    const edgeLabel = styles.find((style) => style.selector === 'edge.show-label')
+    expect(node.style).toMatchObject({
+      color: '#e4e9ee',
+      'text-outline-color': '#101418',
+      'border-color': '#101418',
+    })
+    expect(selected.style['border-color']).toBe('#2dd4bf')
+    expect(edgeStyle.style).toMatchObject({
+      'line-color': '#6b7885',
+      'target-arrow-color': '#6b7885',
+    })
+    expect(edgeLabel.style).toMatchObject({
+      color: '#e4e9ee',
+      'text-background-color': '#171c21',
+    })
+
+    wrapper.unmount()
+    resolvedTheme.value = 'light'
   })
 })

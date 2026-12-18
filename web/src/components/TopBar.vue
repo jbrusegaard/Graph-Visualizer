@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed } from 'vue'
+import ThemeToggle from './ThemeToggle.vue'
 import { useConnectionsStore } from '../stores/connections'
 
 const connections = useConnectionsStore()
@@ -15,7 +16,10 @@ const profile = computed(() => connections.activeProfile)
       <span class="conn-url mono">{{ profile.url }}</span>
       <span class="conn-source mono">source {{ profile.traversalSource || 'g' }}</span>
     </div>
-    <button type="button" class="btn disconnect" @click="connections.disconnect()">Disconnect</button>
+    <div class="topbar-actions">
+      <ThemeToggle />
+      <button type="button" class="btn disconnect" @click="connections.disconnect()">Disconnect</button>
+    </div>
   </header>
 </template>
 
@@ -63,8 +67,15 @@ const profile = computed(() => connections.activeProfile)
   color: var(--fg-faint);
 }
 
-.disconnect {
+.topbar-actions {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
   margin-left: auto;
+  flex: none;
+}
+
+.disconnect {
   font-size: var(--text-sm);
 }
 </style>
