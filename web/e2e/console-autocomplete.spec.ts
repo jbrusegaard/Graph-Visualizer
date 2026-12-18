@@ -1,15 +1,14 @@
 import { expect, test } from '@playwright/test'
 
-async function openConsole(page: import('@playwright/test').Page) {
+async function openWorkspace(page: import('@playwright/test').Page) {
   await page.goto('/')
   await page.getByLabel('Server URL').fill('ws://127.0.0.1:18182/gremlin')
   await page.getByRole('button', { name: 'Connect' }).click()
-  await expect(page.getByRole('button', { name: /gvperson/ })).toBeVisible()
-  await page.getByRole('button', { name: 'Console' }).click()
+  await expect(page.locator('.sidebar').getByRole('button', { name: /gvperson/ })).toBeVisible()
 }
 
 test('console autocomplete suggests steps and schema values with return hints', async ({ page }) => {
-  await openConsole(page)
+  await openWorkspace(page)
   const editor = page.locator('.cm-content')
   const popup = page.locator('.cm-tooltip-autocomplete')
 
