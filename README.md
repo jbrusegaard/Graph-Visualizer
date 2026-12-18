@@ -4,25 +4,29 @@ An open-source database viewer for Apache TinkerPop / Gremlin. Point one binary 
 Server and browse what is actually stored in the graph — labels, elements, properties,
 relationships — without writing throwaway traversals in Gremlin Console.
 
-![Explore view](docs/screenshots/explore.png)
+![Graph workspace](docs/screenshots/graph.png)
 
 ## Features
 
-- **Schema sidebar** — vertex and edge labels with counts (counts that time out show `—`).
-- **Element table** — server-side paging, search by ID or string property, and a detail pane with
-  every property value (multi-valued SET/LIST properties show all values), grouped outgoing and
-  incoming edges, and neighbor chips.
-- **Navigation history** — back/forward through clicked elements.
-- **Graph canvas** — Cytoscape neighborhood view seeded from the current page, with expand/collapse,
-  drag/pin, three layouts, label legend, and selection synced with the table and detail pane.
-- **Console** — CodeMirror Gremlin editor (`Cmd/Ctrl+Enter` to run), history, result table / graph /
-  raw JSON views, truncation banner, and server error text.
+- **Schema sidebar** — vertex and edge labels with counts (counts that time out show `—`). Clicking
+  a label runs its query and loads a paged browse table for that label.
+- **Element table** — sidebar label clicks load paged browse tables with search by ID or string
+  property, plus a detail pane with every property value (multi-valued SET/LIST properties show all
+  values), grouped outgoing and incoming edges, and neighbor chips.
+- **Navigation history** — detail-pane Back/Forward through clicked elements.
+- **Graph canvas** — Cytoscape graph view seeded from the current result or browse page, with
+  expand/collapse, drag/pin, three layouts, label legend, and selection synced with the table and
+  detail pane. Vertices-only query results fetch the edges among the returned vertices.
+- **Query workspace** — landing example chips, CodeMirror Gremlin editor with autocomplete and
+  return-shape hints, Run (`Cmd/Ctrl+Enter`), History, Options for timeout and `maxResults`, a
+  Graph | Table toggle, Raw JSON, truncation banner, and server error text. The query bar stays
+  visible and editable in every view.
 - **Single binary** — Go backend embeds the Vue UI; the API is loopback-only and guarded against
   foreign `Host`/`Origin` requests.
 
-| Connect | Graph | Console |
+| Connect | Graph | Table |
 |---|---|---|
-| ![Connect](docs/screenshots/connection.png) | ![Graph](docs/screenshots/graph.png) | ![Console](docs/screenshots/console.png) |
+| ![Connect](docs/screenshots/connection.png) | ![Graph](docs/screenshots/graph.png) | ![Table](docs/screenshots/table.png) |
 
 ## Install
 
@@ -58,7 +62,7 @@ browser's localStorage; the password is kept in memory for the session only.
 Tested against **TinkerPop 3.7.4 and 3.8.1** Gremlin Server (TinkerGraph, GraphBinary). The viewer
 talks WebSocket (`ws://` / `wss://`), supports basic auth and one traversal source per connection.
 
-- Browse queries and Console scripts are submitted as **scripts** (never client-built bytecode), so
+- Browse and query editor scripts are submitted as **scripts** (never client-built bytecode), so
   they are evaluated by the server's own version — this avoids the 3.7/3.8 `Iterate()`/`discard()`
   bytecode pairing trap. All user values (IDs, labels, search text, offsets) travel as bindings.
   In `/api/.../query` bindings, JSON integers are sent as Gremlin `Long` (`int64`) and fractional
@@ -73,7 +77,7 @@ talks WebSocket (`ws://` / `wss://`), supports basic auth and one traversal sour
 ## Limitations
 
 - Browse screens are **view-only**; there is no editing UI.
-- The **Console executes arbitrary Gremlin** — mutations apply immediately and cannot be undone.
+- The **query editor executes arbitrary Gremlin** — mutations apply immediately and cannot be undone.
   `maxResults` only limits what is displayed; it never rewrites your script and does not limit what
   the server computes. Use `timeoutMs` (default 30000) as the server-side guard.
 - Search is a case-sensitive substring match over the selected label's string property values (and
