@@ -1,11 +1,38 @@
 import { defineStore } from 'pinia'
 import { fetchNeighbors, fetchSubgraph } from '../api/client'
 import type { Edge, GremlinID, Subgraph, Value, Vertex } from '../api/types'
+import { extractGraph } from '../graphExtract'
 import { idKey } from '../id'
 
 export const MAX_GRAPH_NODES = 500
 
 export type GraphLayout = 'fcose' | 'concentric' | 'grid'
+
+// Extracted vertices keep their order; fetched subgraph nodes win on key
+// collisions; endpoints of edges that still have no node become placeholders
+// so every edge has something to render.
+function withEndpointPlaceholders(
+  vertices: Vertex[],
+  fetched: Vertex[],
+  edges: Edge[],
+): Vertex[] {
+  const nodes = new Map<string, Vertex>()
+  for (const vertex of vertices) {
+    nodes.set(idKey(vertex.id), vertex)
+  }
+  for (const vertex of fetched) {
+    nodes.set(idKey(vertex.id), vertex)
+  }
+  for (const edge of edges) {
+    for (const id of [edge.outV, edge.inV]) {
+      const key = idKey(id)
+      if (!nodes.has(key)) {
+        nodes.set(key, { id, label: '', props: {} })
+      }
+    }
+  }
+  return [...nodes.values()]
+}
 
 export const useGraphStore = defineStore('graph', {
   state: () => ({
@@ -17,8 +44,78 @@ export const useGraphStore = defineStore('graph', {
     layout: 'fcose' as GraphLayout,
     loading: false,
     error: null as string | null,
+    seedSeq: 0,
   }),
   actions: {
+    async seedFromResults(connId: string, values: Value[]) {
+      const seq = ++this.seedSeq
+      const extracted = extractGraph(values)
+      this.nodes = []
+      this.edges = []
+      this.selectedKey = null
+      this.seedKeys = new Set()
+      this.warning = null
+      this.error = null
+      if (!extracted.graphable) {
+        this.loading = false
+        return
+      }
+
+      const vertexKeys = new Set(extracted.vertices.map((v) => idKey(v.id)))
+      const missingKeys = new Set<string>()
+      const missingEndpoints: GremlinID[] = []
+      for (const edge of extracted.edges) {
+        for (const id of [edge.outV, edge.inV]) {
+          const key = idKey(id)
+          if (vertexKeys.has(key) || missingKeys.has(key)) {
+            continue
+          }
+          missingKeys.add(key)
+          missingEndpoints.push(id)
+        }
+      }
+
+      if (extracted.edges.length > 0 && missingEndpoints.length === 0) {
+        this.nodes = extracted.vertices
+        this.edges = extracted.edges
+        this.seedKeys = new Set(this.nodes.map((n) => idKey(n.id)))
+        this.loading = false
+        return
+      }
+
+      const fetchIds = [...extracted.vertices.map((v) => v.id), ...missingEndpoints].slice(
+        0,
+        MAX_GRAPH_NODES,
+      )
+      this.loading = true
+      try {
+        const sub = await fetchSubgraph(connId, fetchIds)
+        if (seq !== this.seedSeq) {
+          return
+        }
+        if (extracted.edges.length === 0) {
+          this.nodes = sub.nodes.length ? sub.nodes : extracted.vertices
+          this.edges = sub.edges
+        } else {
+          this.nodes = withEndpointPlaceholders(extracted.vertices, sub.nodes, extracted.edges)
+          this.edges = extracted.edges
+        }
+        this.seedKeys = new Set(this.nodes.map((n) => idKey(n.id)))
+      } catch (err) {
+        if (seq !== this.seedSeq) {
+          return
+        }
+        this.nodes = withEndpointPlaceholders(extracted.vertices, [], extracted.edges)
+        this.edges = extracted.edges
+        this.seedKeys = new Set(this.nodes.map((n) => idKey(n.id)))
+        const message = err instanceof Error ? err.message : String(err)
+        this.warning = `Could not load edges: ${message}`
+      } finally {
+        if (seq === this.seedSeq) {
+          this.loading = false
+        }
+      }
+    },
     applySubgraph(sub: Subgraph, seed: boolean) {
       this.nodes = sub.nodes
       this.edges = sub.edges
@@ -132,6 +229,7 @@ export const useGraphStore = defineStore('graph', {
       this.selectedKey = key
     },
     reset() {
+      this.seedSeq++
       this.nodes = []
       this.edges = []
       this.selectedKey = null

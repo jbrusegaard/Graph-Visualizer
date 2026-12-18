@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { createPinia, setActivePinia } from 'pinia'
 import { MAX_GRAPH_NODES, useGraphStore } from './graph'
 import * as client from '../api/client'
-import type { Edge, Value, Vertex } from '../api/types'
+import type { Edge, Subgraph, Value, Vertex } from '../api/types'
 
 vi.mock('../api/client', () => ({
   fetchSubgraph: vi.fn(),
@@ -30,6 +30,10 @@ function toValue(v: Vertex): Value {
   return { type: 'vertex', id: v.id, label: v.label, props: v.props }
 }
 
+function toEdge(e: Edge): Value {
+  return { type: 'edge', id: e.id, label: e.label, outV: e.outV, inV: e.inV, props: e.props }
+}
+
 const alice = mkVertex(0)
 const bob = mkVertex(1)
 const k1 = mkEdge('v0', 'v1', 'k1')
@@ -40,30 +44,146 @@ beforeEach(() => {
 })
 
 describe('graph store', () => {
-  it('seedFromPage fetches the subgraph for page vertices only', async () => {
+  it('vertices-only: fetches the subgraph for returned vertices', async () => {
     vi.mocked(client.fetchSubgraph).mockResolvedValue({ nodes: [alice, bob], edges: [k1] })
     const store = useGraphStore()
-    await store.seedFromPage('c1', [toValue(alice), toValue(bob), { type: 'scalar', scalar: { kind: 'string', value: 'x' } }])
+    await store.seedFromResults('c1', [toValue(alice), toValue(bob)])
     expect(client.fetchSubgraph).toHaveBeenCalledWith('c1', [alice.id, bob.id])
     expect(store.nodes).toEqual([alice, bob])
     expect(store.edges).toEqual([k1])
     expect(store.seedKeys.has('string:v0')).toBe(true)
+    expect(store.warning).toBeNull()
+  })
+
+  it('vertices-only: falls back to extracted vertices when the subgraph is empty', async () => {
+    vi.mocked(client.fetchSubgraph).mockResolvedValue({ nodes: [], edges: [] })
+    const store = useGraphStore()
+    await store.seedFromResults('c1', [toValue(alice), toValue(bob)])
+    expect(store.nodes).toEqual([alice, bob])
+    expect(store.edges).toEqual([])
     expect(store.seedKeys.has('string:v1')).toBe(true)
   })
 
-  it('seedFromEdge seeds the two endpoints', async () => {
-    vi.mocked(client.fetchSubgraph).mockResolvedValue({ nodes: [alice, bob], edges: [k1] })
+  it('edge-only: fetches endpoint vertices but keeps only the queried edges', async () => {
+    const reverse = mkEdge('v1', 'v0', 'k2')
+    vi.mocked(client.fetchSubgraph).mockResolvedValue({ nodes: [alice, bob], edges: [k1, reverse] })
     const store = useGraphStore()
-    await store.seedFromEdge('c1', k1)
-    expect(client.fetchSubgraph).toHaveBeenCalledWith('c1', [k1.outV, k1.inV])
-    expect(store.nodes).toHaveLength(2)
+    await store.seedFromResults('c1', [toEdge(k1)])
+    expect(client.fetchSubgraph).toHaveBeenCalledWith('c1', [alice.id, bob.id])
+    expect(store.edges.map((e) => e.id.value)).toEqual(['k1'])
+    expect(store.nodes.map((n) => n.id.value)).toEqual(['v0', 'v1'])
+  })
+
+  it('complete vertex+edge results skip the subgraph call', async () => {
+    const store = useGraphStore()
+    await store.seedFromResults('c1', [toValue(alice), toValue(bob), toEdge(k1)])
+    expect(client.fetchSubgraph).not.toHaveBeenCalled()
     expect(store.edges).toHaveLength(1)
+    expect(store.seedKeys.has('string:v0')).toBe(true)
+    expect(store.seedKeys.has('string:v1')).toBe(true)
+  })
+
+  it('missing endpoints are fetched and unreturned endpoints become placeholders', async () => {
+    vi.mocked(client.fetchSubgraph).mockResolvedValue({ nodes: [alice], edges: [] })
+    const store = useGraphStore()
+    await store.seedFromResults('c1', [toValue(alice), toEdge(k1)])
+    expect(client.fetchSubgraph).toHaveBeenCalledWith('c1', [alice.id, bob.id])
+    expect(store.nodes.map((n) => n.id.value)).toEqual(['v0', 'v1'])
+    expect(store.nodes[1].label).toBe('')
+  })
+
+  it('subgraph failure keeps the extracted graph, adds placeholders and warns', async () => {
+    vi.mocked(client.fetchSubgraph).mockRejectedValue(new Error('boom'))
+    const store = useGraphStore()
+    await store.seedFromResults('c1', [toValue(alice), toEdge(k1)])
+    expect(store.nodes.map((n) => n.id.value)).toEqual(['v0', 'v1'])
+    expect(store.edges).toHaveLength(1)
+    expect(store.warning).toBe('Could not load edges: boom')
+    expect(store.loading).toBe(false)
+  })
+
+  it('ignores a stale seed response after reset', async () => {
+    let resolve!: (v: Subgraph) => void
+    vi.mocked(client.fetchSubgraph).mockReturnValue(
+      new Promise((r) => {
+        resolve = r
+      }),
+    )
+    const store = useGraphStore()
+    const pending = store.seedFromResults('c1', [toValue(alice)])
+    store.reset()
+    resolve({ nodes: [alice], edges: [] })
+    await pending
+    expect(store.nodes).toEqual([])
+    expect(store.loading).toBe(false)
+  })
+
+  it('ignores a stale seed response after a newer seed starts', async () => {
+    let resolveFirst!: (v: Subgraph) => void
+    vi.mocked(client.fetchSubgraph)
+      .mockReturnValueOnce(
+        new Promise((r) => {
+          resolveFirst = r
+        }),
+      )
+      .mockResolvedValueOnce({ nodes: [bob], edges: [] })
+    const store = useGraphStore()
+    const first = store.seedFromResults('c1', [toValue(alice)])
+    await store.seedFromResults('c1', [toValue(bob)])
+    resolveFirst({ nodes: [alice], edges: [] })
+    await first
+    expect(store.nodes.map((n) => n.id.value)).toEqual(['v1'])
+    expect(store.loading).toBe(false)
+  })
+
+  it('preserves typed ids for fetched endpoints and placeholders', async () => {
+    const out: Vertex = { id: { type: 'long', value: '1' }, label: 'gvperson', props: {} }
+    const edge: Edge = {
+      id: { type: 'uuid', value: 'e1' },
+      label: 'gvknows',
+      outV: { type: 'long', value: '1' },
+      inV: { type: 'long', value: '2' },
+    }
+    vi.mocked(client.fetchSubgraph).mockResolvedValue({ nodes: [out], edges: [] })
+    const store = useGraphStore()
+    await store.seedFromResults('c1', [toValue(out), toEdge(edge)])
+    expect(client.fetchSubgraph).toHaveBeenCalledWith('c1', [
+      { type: 'long', value: '1' },
+      { type: 'long', value: '2' },
+    ])
+    expect(store.nodes[1]).toEqual({ id: { type: 'long', value: '2' }, label: '', props: {} })
+    expect(store.seedKeys.has('long:1')).toBe(true)
+    expect(store.seedKeys.has('long:2')).toBe(true)
+  })
+
+  it('caps the subgraph ids at 500 and keeps the clipped warning path', async () => {
+    const many = Array.from({ length: 502 }, (_, i) => mkVertex(i))
+    vi.mocked(client.fetchSubgraph).mockResolvedValue({ nodes: many.slice(0, 500), edges: [] })
+    const store = useGraphStore()
+    await store.seedFromResults('c1', many.map(toValue))
+    expect(vi.mocked(client.fetchSubgraph).mock.calls[0][1]).toHaveLength(500)
+  })
+
+  it('non-graphable results clear the graph without fetching', async () => {
+    vi.mocked(client.fetchSubgraph).mockResolvedValue({ nodes: [alice], edges: [] })
+    const store = useGraphStore()
+    await store.seedFromResults('c1', [toValue(alice)])
+    vi.mocked(client.fetchSubgraph).mockClear()
+    await store.seedFromResults('c1', [
+      { type: 'scalar', scalar: { kind: 'string', value: 'x' } },
+    ])
+    expect(client.fetchSubgraph).not.toHaveBeenCalled()
+    expect(store.nodes).toEqual([])
+    expect(store.edges).toEqual([])
+    expect(store.seedKeys.size).toBe(0)
+    expect(store.warning).toBeNull()
+    expect(store.loading).toBe(false)
   })
 
   it('expand merges deduped nodes and edges', async () => {
     vi.mocked(client.fetchSubgraph).mockResolvedValue({ nodes: [alice], edges: [] })
     const store = useGraphStore()
-    await store.seedFromPage('c1', [toValue(alice)])
+    await store.seedFromResults('c1', [toValue(alice)])
     vi.mocked(client.fetchNeighbors).mockResolvedValue({ nodes: [alice, bob], edges: [k1] })
     await store.expand('c1', alice)
     expect(client.fetchNeighbors).toHaveBeenCalledWith('c1', { id: alice.id, direction: 'both' })
@@ -79,7 +199,7 @@ describe('graph store', () => {
     const seedNodes = Array.from({ length: MAX_GRAPH_NODES - 1 }, (_, i) => mkVertex(i))
     vi.mocked(client.fetchSubgraph).mockResolvedValue({ nodes: seedNodes, edges: [] })
     const store = useGraphStore()
-    await store.seedFromPage('c1', seedNodes.map(toValue))
+    await store.seedFromResults('c1', seedNodes.map(toValue))
     expect(store.nodes).toHaveLength(MAX_GRAPH_NODES - 1)
 
     const extra = [mkVertex(1000), mkVertex(1001), mkVertex(1002)]
@@ -97,7 +217,7 @@ describe('graph store', () => {
   it('collapse removes only non-seed neighbors of the vertex', async () => {
     vi.mocked(client.fetchSubgraph).mockResolvedValue({ nodes: [alice, bob], edges: [k1] })
     const store = useGraphStore()
-    await store.seedFromPage('c1', [toValue(alice), toValue(bob)])
+    await store.seedFromResults('c1', [toValue(alice), toValue(bob)])
     const carol = mkVertex(99)
     vi.mocked(client.fetchNeighbors).mockResolvedValue({
       nodes: [alice, carol],
@@ -113,7 +233,7 @@ describe('graph store', () => {
   it('select and reset manage selection and clear the graph', async () => {
     vi.mocked(client.fetchSubgraph).mockResolvedValue({ nodes: [alice, bob], edges: [k1] })
     const store = useGraphStore()
-    await store.seedFromPage('c1', [toValue(alice), toValue(bob)])
+    await store.seedFromResults('c1', [toValue(alice), toValue(bob)])
     store.select('string:v0')
     expect(store.selectedKey).toBe('string:v0')
     store.reset()
