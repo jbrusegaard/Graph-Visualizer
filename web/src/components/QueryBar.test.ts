@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { nextTick } from 'vue'
 import { flushPromises, mount } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
 import QueryBar from './QueryBar.vue'
@@ -95,5 +96,65 @@ describe('QueryBar', () => {
     await wrapper.get('input[aria-label="Max results"]').setValue('25')
     expect(query.timeoutMs).toBe(5000)
     expect(query.maxResults).toBe(25)
+  })
+
+  it('switching between History and Options keeps them mutually exclusive', async () => {
+    const wrapper = mount(QueryBar)
+    await button(wrapper, 'History').trigger('click')
+    expect(wrapper.find('.history-popover').exists()).toBe(true)
+    await button(wrapper, 'Options').trigger('click')
+    expect(wrapper.find('.history-popover').exists()).toBe(false)
+    expect(wrapper.find('.options-popover').exists()).toBe(true)
+    await button(wrapper, 'History').trigger('click')
+    expect(wrapper.find('.options-popover').exists()).toBe(false)
+    expect(wrapper.find('.history-popover').exists()).toBe(true)
+  })
+
+  it('Run closes an open popover', async () => {
+    vi.mocked(client.runQuery).mockResolvedValue({ results: [], truncated: false })
+    const wrapper = mount(QueryBar)
+    await button(wrapper, 'Options').trigger('click')
+    expect(wrapper.find('.options-popover').exists()).toBe(true)
+    await button(wrapper, 'Run').trigger('click')
+    await flushPromises()
+    expect(wrapper.find('.options-popover').exists()).toBe(false)
+  })
+
+  it('outside click closes an open popover while clicks inside it keep it open', async () => {
+    const wrapper = mount(QueryBar, { attachTo: document.body })
+    try {
+      await button(wrapper, 'Options').trigger('click')
+      expect(wrapper.find('.options-popover').exists()).toBe(true)
+      wrapper.get('input[aria-label="Max results"]').element.dispatchEvent(
+        new MouseEvent('click', { bubbles: true }),
+      )
+      await nextTick()
+      expect(wrapper.find('.options-popover').exists()).toBe(true)
+
+      wrapper.get('.editor-host').element.dispatchEvent(new MouseEvent('click', { bubbles: true }))
+      await nextTick()
+      expect(wrapper.find('.options-popover').exists()).toBe(false)
+
+      await button(wrapper, 'History').trigger('click')
+      expect(wrapper.find('.history-popover').exists()).toBe(true)
+      document.body.dispatchEvent(new MouseEvent('click', { bubbles: true }))
+      await nextTick()
+      expect(wrapper.find('.history-popover').exists()).toBe(false)
+    } finally {
+      wrapper.unmount()
+    }
+  })
+
+  it('Escape closes an open popover', async () => {
+    const wrapper = mount(QueryBar, { attachTo: document.body })
+    try {
+      await button(wrapper, 'History').trigger('click')
+      expect(wrapper.find('.history-popover').exists()).toBe(true)
+      document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
+      await nextTick()
+      expect(wrapper.find('.history-popover').exists()).toBe(false)
+    } finally {
+      wrapper.unmount()
+    }
   })
 })

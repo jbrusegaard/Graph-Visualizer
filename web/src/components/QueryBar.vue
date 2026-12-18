@@ -26,7 +26,13 @@ let editor: EditorView | null = null
 
 const errorText = computed(() => query.error || browse.error)
 
+function closePopovers() {
+  historyOpen.value = false
+  optionsOpen.value = false
+}
+
 function run() {
+  closePopovers()
   if (connections.status !== 'connected' || !connections.activeId || query.running) {
     return
   }
@@ -48,7 +54,23 @@ function pickHistory(index: number) {
   historyOpen.value = false
 }
 
+function onDocumentClick(event: MouseEvent) {
+  const target = event.target as Element | null
+  if (target?.closest?.('.popover-anchor')) {
+    return
+  }
+  closePopovers()
+}
+
+function onDocumentKeydown(event: KeyboardEvent) {
+  if (event.key === 'Escape') {
+    closePopovers()
+  }
+}
+
 onMounted(() => {
+  document.addEventListener('click', onDocumentClick)
+  document.addEventListener('keydown', onDocumentKeydown)
   if (!editorHost.value) {
     return
   }
@@ -124,6 +146,8 @@ onMounted(() => {
 })
 
 onBeforeUnmount(() => {
+  document.removeEventListener('click', onDocumentClick)
+  document.removeEventListener('keydown', onDocumentKeydown)
   editor?.destroy()
   editor = null
 })
@@ -143,59 +167,63 @@ watch(
     <div class="query-row">
       <div ref="editorHost" class="editor-host" aria-label="Gremlin script editor"></div>
       <div class="query-actions">
-        <button
-          type="button"
-          class="btn"
-          :aria-expanded="historyOpen"
-          @click="toggleHistory"
-        >
-          History ▾
-        </button>
-        <button
-          type="button"
-          class="btn"
-          :aria-expanded="optionsOpen"
-          @click="toggleOptions"
-        >
-          Options ▾
-        </button>
+        <div class="popover-anchor">
+          <button
+            type="button"
+            class="btn"
+            :aria-expanded="historyOpen"
+            @click="toggleHistory"
+          >
+            History ▾
+          </button>
+          <div v-if="historyOpen" class="popover history-popover">
+            <ul v-if="query.history.length" class="history-list">
+              <li v-for="(item, i) in query.history" :key="i">
+                <button type="button" class="history-item mono" @click="pickHistory(i)">
+                  {{ item }}
+                </button>
+              </li>
+            </ul>
+            <p v-else class="hint">No history yet.</p>
+            <button type="button" class="btn" @click="query.clearHistory()">Clear history</button>
+          </div>
+        </div>
+        <div class="popover-anchor">
+          <button
+            type="button"
+            class="btn"
+            :aria-expanded="optionsOpen"
+            @click="toggleOptions"
+          >
+            Options ▾
+          </button>
+          <div v-if="optionsOpen" class="popover options-popover">
+            <label class="control">
+              <span>Timeout (ms)</span>
+              <input
+                v-model.number="query.timeoutMs"
+                class="input mono"
+                type="number"
+                min="1"
+                aria-label="Timeout ms"
+              />
+            </label>
+            <label class="control">
+              <span>Max results</span>
+              <input
+                v-model.number="query.maxResults"
+                class="input mono"
+                type="number"
+                min="1"
+                aria-label="Max results"
+              />
+            </label>
+          </div>
+        </div>
         <button type="button" class="btn-primary" :disabled="query.running" @click="run">
           {{ query.running ? 'Running…' : 'Run' }}
         </button>
         <span class="hint run-hint">⌘/Ctrl+Enter</span>
-      </div>
-      <div v-if="historyOpen" class="popover history-popover">
-        <ul v-if="query.history.length" class="history-list">
-          <li v-for="(item, i) in query.history" :key="i">
-            <button type="button" class="history-item mono" @click="pickHistory(i)">
-              {{ item }}
-            </button>
-          </li>
-        </ul>
-        <p v-else class="hint">No history yet.</p>
-        <button type="button" class="btn" @click="query.clearHistory()">Clear history</button>
-      </div>
-      <div v-if="optionsOpen" class="popover options-popover">
-        <label class="control">
-          <span>Timeout (ms)</span>
-          <input
-            v-model.number="query.timeoutMs"
-            class="input mono"
-            type="number"
-            min="1"
-            aria-label="Timeout ms"
-          />
-        </label>
-        <label class="control">
-          <span>Max results</span>
-          <input
-            v-model.number="query.maxResults"
-            class="input mono"
-            type="number"
-            min="1"
-            aria-label="Max results"
-          />
-        </label>
       </div>
     </div>
     <p class="notice">
@@ -237,6 +265,10 @@ watch(
   align-items: center;
   gap: var(--space-2);
   flex: none;
+}
+
+.popover-anchor {
+  position: relative;
 }
 
 .popover {
