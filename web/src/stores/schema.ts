@@ -29,6 +29,9 @@ export const useSchemaStore = defineStore('schema', {
     select(kind: 'vertex' | 'edge', label: string) {
       this.selected = { kind, label }
     },
+    clearSelection() {
+      this.selected = null
+    },
     reset() {
       this.schema = null
       this.selected = null

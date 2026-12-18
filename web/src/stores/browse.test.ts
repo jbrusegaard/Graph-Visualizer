@@ -137,4 +137,45 @@ describe('browse store', () => {
     expect(store.error).toBe('elements boom')
     expect(store.loading).toBe(false)
   })
+
+  it('resetSelection clears selection, detail, history and error', async () => {
+    vi.mocked(client.fetchElement).mockImplementation(async (_c, req) => detailFor(req.id))
+    const store = useBrowseStore()
+    await store.selectElement('c1', 'vertex', alice)
+    store.error = 'old'
+    store.resetSelection()
+    expect(store.selected).toBeNull()
+    expect(store.detail).toBeNull()
+    expect(store.history).toEqual([])
+    expect(store.historyIndex).toBe(-1)
+    expect(store.error).toBeNull()
+  })
+
+  it('ignores a stale page response after a newer label load', async () => {
+    let resolveA!: (v: { elements: Value[]; hasMore: boolean }) => void
+    vi.mocked(client.fetchElements)
+      .mockReturnValueOnce(new Promise((r) => { resolveA = r }))
+      .mockResolvedValueOnce({ elements: [vertexValue(bob)], hasMore: false })
+    const store = useBrowseStore()
+    const first = store.selectLabel('c1', 'vertex', 'labelA')
+    const second = store.selectLabel('c1', 'vertex', 'labelB')
+    await second
+    resolveA({ elements: [vertexValue(alice)], hasMore: false })
+    await first
+    expect(store.label).toBe('labelB')
+    expect(store.elements.map((e) => e.id?.value)).toEqual(['bob'])
+  })
+
+  it('ignores a stale detail response after resetSelection', async () => {
+    let resolve!: (d: ElementDetail) => void
+    vi.mocked(client.fetchElement).mockReturnValue(new Promise((r) => { resolve = r }))
+    const store = useBrowseStore()
+    const pending = store.selectElement('c1', 'vertex', alice)
+    store.resetSelection()
+    resolve(detailFor(alice))
+    await pending
+    expect(store.detail).toBeNull()
+    expect(store.selected).toBeNull()
+    expect(store.history).toEqual([])
+  })
 })

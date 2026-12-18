@@ -35,6 +35,13 @@ describe('schema store', () => {
     expect(store.selected).toEqual({ kind: 'vertex', label: 'gvperson' })
   })
 
+  it('clearSelection clears the selected label', () => {
+    const store = useSchemaStore()
+    store.select('vertex', 'gvperson')
+    store.clearSelection()
+    expect(store.selected).toBeNull()
+  })
+
   it('load failure sets error and clears loading', async () => {
     vi.mocked(client.fetchSchema).mockRejectedValue(new Error('schema boom'))
     const store = useSchemaStore()

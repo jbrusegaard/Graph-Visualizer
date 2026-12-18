@@ -24,6 +24,8 @@ export const useBrowseStore = defineStore('browse', {
     detailLoading: false,
     history: [] as BrowseSelection[],
     historyIndex: -1,
+    loadSeq: 0,
+    selectionSeq: 0,
   }),
   actions: {
     async selectLabel(connId: string, kind: 'vertex' | 'edge', label: string) {
@@ -33,16 +35,23 @@ export const useBrowseStore = defineStore('browse', {
       this.offset = 0
       this.elements = []
       this.hasMore = false
+      this.resetSelection()
+      await this.loadPage(connId, 0)
+    },
+    resetSelection() {
+      this.selectionSeq++
       this.selected = null
       this.detail = null
+      this.detailLoading = false
       this.history = []
       this.historyIndex = -1
-      await this.loadPage(connId, 0)
+      this.error = null
     },
     async loadPage(connId: string, offset?: number) {
       if (offset !== undefined) {
         this.offset = offset
       }
+      const seq = ++this.loadSeq
       this.loading = true
       this.error = null
       try {
@@ -53,12 +62,20 @@ export const useBrowseStore = defineStore('browse', {
           limit: this.limit,
           search: this.search || undefined,
         })
+        if (seq !== this.loadSeq) {
+          return
+        }
         this.elements = res.elements
         this.hasMore = res.hasMore
       } catch (err) {
+        if (seq !== this.loadSeq) {
+          return
+        }
         this.error = err instanceof Error ? err.message : String(err)
       } finally {
-        this.loading = false
+        if (seq === this.loadSeq) {
+          this.loading = false
+        }
       }
     },
     async applySearch(connId: string, text: string) {
@@ -67,11 +84,15 @@ export const useBrowseStore = defineStore('browse', {
       await this.loadPage(connId, 0)
     },
     async selectElement(connId: string, kind: 'vertex' | 'edge', id: GremlinID, label?: string) {
+      const seq = ++this.selectionSeq
       this.selected = { kind, id, label }
       this.detailLoading = true
       this.error = null
       try {
         const detail = await fetchElement(connId, { kind, id })
+        if (seq !== this.selectionSeq) {
+          return
+        }
         this.detail = detail
         const current = this.history[this.historyIndex]
         if (!current || current.kind !== kind || !sameID(current.id, id)) {
@@ -80,10 +101,15 @@ export const useBrowseStore = defineStore('browse', {
           this.historyIndex = this.history.length - 1
         }
       } catch (err) {
+        if (seq !== this.selectionSeq) {
+          return
+        }
         this.detail = null
         this.error = err instanceof Error ? err.message : String(err)
       } finally {
-        this.detailLoading = false
+        if (seq === this.selectionSeq) {
+          this.detailLoading = false
+        }
       }
     },
     async navigateHistory(connId: string, index: number) {
@@ -91,16 +117,26 @@ export const useBrowseStore = defineStore('browse', {
       if (!entry) {
         return
       }
+      const seq = ++this.selectionSeq
       this.selected = entry
       this.detailLoading = true
       this.error = null
       try {
-        this.detail = await fetchElement(connId, { kind: entry.kind, id: entry.id })
+        const detail = await fetchElement(connId, { kind: entry.kind, id: entry.id })
+        if (seq !== this.selectionSeq) {
+          return
+        }
+        this.detail = detail
         this.historyIndex = index
       } catch (err) {
+        if (seq !== this.selectionSeq) {
+          return
+        }
         this.error = err instanceof Error ? err.message : String(err)
       } finally {
-        this.detailLoading = false
+        if (seq === this.selectionSeq) {
+          this.detailLoading = false
+        }
       }
     },
     async back(connId: string) {
@@ -116,14 +152,18 @@ export const useBrowseStore = defineStore('browse', {
       await this.navigateHistory(connId, this.historyIndex + 1)
     },
     reset() {
+      this.loadSeq++
+      this.selectionSeq++
       this.kind = 'vertex'
       this.label = ''
       this.offset = 0
       this.search = ''
       this.elements = []
       this.hasMore = false
+      this.loading = false
       this.selected = null
       this.detail = null
+      this.detailLoading = false
       this.history = []
       this.historyIndex = -1
       this.error = null
