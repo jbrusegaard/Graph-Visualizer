@@ -249,7 +249,9 @@ function forward() {
             />
             <p v-else-if="graph.loading" class="hint">Loading graph…</p>
             <p v-else class="hint">No vertices or edges to plot.</p>
-            <p v-if="graph.warning" class="warning" role="status">{{ graph.warning }}</p>
+            <p v-if="graph.warning || graph.error" class="warning" role="status">
+              {{ graph.warning || graph.error }}
+            </p>
           </template>
 
           <template v-else-if="workspace.view === 'table'">

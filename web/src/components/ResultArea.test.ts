@@ -3,6 +3,7 @@ import { flushPromises, mount } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
 import ResultArea from './ResultArea.vue'
 import { useConnectionsStore } from '../stores/connections'
+import { useGraphStore } from '../stores/graph'
 import { useSchemaStore } from '../stores/schema'
 import { useWorkspaceStore } from '../stores/workspace'
 import { useQueryStore } from '../stores/query'
@@ -174,6 +175,24 @@ describe('ResultArea', () => {
     await wrapper.findAll('.landing button').find((b) => b.text() === 'Sample vertices')!.trigger('click')
     await flushPromises()
     expect(wrapper.find('.warning').text()).toContain('Could not load edges: boom')
+  })
+
+  it('shows graph errors such as a failed expand in the warning paragraph', async () => {
+    vi.mocked(client.runQuery).mockResolvedValue({
+      results: [toValue(alice), toValue(bob)],
+      truncated: false,
+    })
+    vi.mocked(client.fetchSubgraph).mockResolvedValue({ nodes: [alice, bob], edges: [k1] })
+    const wrapper = mount(ResultArea)
+    await wrapper
+      .findAll('.landing button')
+      .find((b) => b.text() === 'Sample vertices')!
+      .trigger('click')
+    await flushPromises()
+    expect(useWorkspaceStore().view).toBe('graph')
+    useGraphStore().error = 'neighbors boom'
+    await flushPromises()
+    expect(wrapper.find('.warning').text()).toContain('neighbors boom')
   })
 
   it('shows the empty table state for an empty query result with Graph disabled', async () => {

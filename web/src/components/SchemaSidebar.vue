@@ -34,6 +34,7 @@ async function refresh() {
         {{ schema.loading ? 'Loading…' : 'Refresh' }}
       </button>
     </div>
+    <p class="caption hint pad">Click a label to run its query.</p>
     <p v-if="schema.error" class="error pad" role="alert">{{ schema.error }}</p>
     <p v-else-if="schema.loading && !schema.schema" class="hint pad">Loading schema…</p>
     <template v-else-if="schema.schema">
@@ -108,6 +109,11 @@ async function refresh() {
 
 .pad {
   padding: var(--space-2) var(--space-3);
+}
+
+.caption {
+  padding-bottom: 0;
+  font-size: var(--text-xs);
 }
 
 .group {

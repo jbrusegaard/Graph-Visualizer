@@ -2,7 +2,6 @@
 import { computed } from 'vue'
 import { useConnectionsStore } from '../stores/connections'
 
-const tab = defineModel<'explore' | 'console'>('tab', { required: true })
 const connections = useConnectionsStore()
 
 const profile = computed(() => connections.activeProfile)
@@ -16,26 +15,6 @@ const profile = computed(() => connections.activeProfile)
       <span class="conn-url mono">{{ profile.url }}</span>
       <span class="conn-source mono">source {{ profile.traversalSource || 'g' }}</span>
     </div>
-    <nav class="tabs" aria-label="Workspace views">
-      <button
-        type="button"
-        class="tab"
-        :class="{ active: tab === 'explore' }"
-        :aria-pressed="tab === 'explore'"
-        @click="tab = 'explore'"
-      >
-        Explore
-      </button>
-      <button
-        type="button"
-        class="tab"
-        :class="{ active: tab === 'console' }"
-        :aria-pressed="tab === 'console'"
-        @click="tab = 'console'"
-      >
-        Console
-      </button>
-    </nav>
     <button type="button" class="btn disconnect" @click="connections.disconnect()">Disconnect</button>
   </header>
 </template>
@@ -84,30 +63,8 @@ const profile = computed(() => connections.activeProfile)
   color: var(--fg-faint);
 }
 
-.tabs {
-  display: flex;
-  gap: 2px;
-  margin-left: auto;
-}
-
-.tab {
-  border: 1px solid transparent;
-  background: transparent;
-  padding: 4px 10px;
-  border-radius: var(--radius);
-  cursor: pointer;
-  font-size: var(--text-sm);
-  color: var(--fg-muted);
-}
-
-.tab.active {
-  background: var(--accent-soft);
-  border-color: var(--accent);
-  color: var(--fg);
-  font-weight: 600;
-}
-
 .disconnect {
+  margin-left: auto;
   font-size: var(--text-sm);
 }
 </style>

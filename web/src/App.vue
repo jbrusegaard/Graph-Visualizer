@@ -1,22 +1,24 @@
 <script setup lang="ts">
-import { ref, watch } from 'vue'
+import { watch } from 'vue'
 import { useConnectionsStore } from './stores/connections'
 import { useSchemaStore } from './stores/schema'
+import { useWorkspaceStore } from './stores/workspace'
 import ConnectionScreen from './components/ConnectionScreen.vue'
 import Workspace from './components/Workspace.vue'
 
 const connections = useConnectionsStore()
 const schema = useSchemaStore()
-const activeTab = ref<'explore' | 'console'>('explore')
+const workspace = useWorkspaceStore()
 
 watch(
   () => connections.status,
   (status) => {
     if (status === 'connected' && connections.activeId) {
-      activeTab.value = 'explore'
+      workspace.reset()
       void schema.load(connections.activeId)
     } else if (status !== 'connected') {
       schema.reset()
+      workspace.reset()
     }
   },
 )
@@ -24,5 +26,5 @@ watch(
 
 <template>
   <ConnectionScreen v-if="connections.status !== 'connected'" />
-  <Workspace v-else v-model:tab="activeTab" />
+  <Workspace v-else />
 </template>

@@ -1,6 +1,6 @@
 import { defineStore } from 'pinia'
 import { fetchNeighbors, fetchSubgraph } from '../api/client'
-import type { Edge, GremlinID, Subgraph, Value, Vertex } from '../api/types'
+import type { Edge, GremlinID, Value, Vertex } from '../api/types'
 import { extractGraph } from '../graphExtract'
 import { idKey } from '../id'
 
@@ -114,51 +114,6 @@ export const useGraphStore = defineStore('graph', {
         if (seq === this.seedSeq) {
           this.loading = false
         }
-      }
-    },
-    applySubgraph(sub: Subgraph, seed: boolean) {
-      this.nodes = sub.nodes
-      this.edges = sub.edges
-      this.warning = null
-      if (seed) {
-        this.seedKeys = new Set(sub.nodes.map((n) => idKey(n.id)))
-      }
-    },
-    async seedFromPage(connId: string, elements: Value[]) {
-      const ids: GremlinID[] = []
-      for (const el of elements) {
-        if (el.type === 'vertex' && el.id) {
-          ids.push(el.id)
-        }
-        if (ids.length >= MAX_GRAPH_NODES) {
-          break
-        }
-      }
-      if (!ids.length) {
-        this.reset()
-        return
-      }
-      this.loading = true
-      this.error = null
-      try {
-        const sub = await fetchSubgraph(connId, ids)
-        this.applySubgraph(sub, true)
-      } catch (err) {
-        this.error = err instanceof Error ? err.message : String(err)
-      } finally {
-        this.loading = false
-      }
-    },
-    async seedFromEdge(connId: string, edge: Edge) {
-      this.loading = true
-      this.error = null
-      try {
-        const sub = await fetchSubgraph(connId, [edge.outV, edge.inV])
-        this.applySubgraph(sub, true)
-      } catch (err) {
-        this.error = err instanceof Error ? err.message : String(err)
-      } finally {
-        this.loading = false
       }
     },
     async expand(connId: string, vertex: Vertex) {
