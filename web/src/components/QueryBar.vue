@@ -249,7 +249,7 @@ watch(
 .query-row {
   position: relative;
   display: flex;
-  align-items: flex-start;
+  align-items: center;
   gap: var(--space-2);
 }
 
@@ -267,6 +267,12 @@ watch(
   align-items: center;
   gap: var(--space-2);
   flex: none;
+}
+
+/* Keep Run the same height and type scale as the History/Options buttons. */
+.query-actions .btn-primary {
+  padding: 5px 14px;
+  font-size: var(--text-sm);
 }
 
 .popover-anchor {
