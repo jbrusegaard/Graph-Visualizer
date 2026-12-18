@@ -1,0 +1,214 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { createPinia, setActivePinia } from 'pinia'
+import { useWorkspaceStore } from './workspace'
+import { useQueryStore } from './query'
+import { useBrowseStore } from './browse'
+import { useGraphStore } from './graph'
+import * as client from '../api/client'
+import type { Edge, QueryResult, Scalar, Value, Vertex } from '../api/types'
+
+vi.mock('../api/client', () => ({
+  runQuery: vi.fn(),
+  fetchElements: vi.fn(),
+  fetchSubgraph: vi.fn(),
+  fetchElement: vi.fn(),
+}))
+
+const s = (kind: Scalar['kind'], value: unknown): Value => ({ type: 'scalar', scalar: { kind, value } })
+const alice: Vertex = { id: { type: 'string', value: 'alice' }, label: 'gvperson', props: {} }
+const bob: Vertex = { id: { type: 'string', value: 'bob' }, label: 'gvperson', props: {} }
+const k1: Edge = { id: { type: 'string', value: 'k1' }, label: 'gvknows', outV: alice.id, inV: bob.id }
+const toValue = (v: Vertex): Value => ({ type: 'vertex', id: v.id, label: v.label, props: v.props })
+
+beforeEach(() => {
+  setActivePinia(createPinia())
+  vi.clearAllMocks()
+  vi.mocked(client.fetchSubgraph).mockResolvedValue({ nodes: [alice, bob], edges: [k1] })
+})
+
+describe('workspace store', () => {
+  it('graphable query result defaults to graph and seeds the graph', async () => {
+    vi.mocked(client.runQuery).mockResolvedValue({ results: [toValue(alice), toValue(bob)], truncated: false })
+    const ws = useWorkspaceStore()
+    const query = useQueryStore()
+    query.script = 'g.V()'
+    await ws.runQuery('c1')
+    expect(client.runQuery).toHaveBeenCalledWith('c1', { script: 'g.V()', timeoutMs: 30000, maxResults: 1000 })
+    expect(ws.source).toBe('query')
+    expect(ws.view).toBe('graph')
+    expect(ws.graphable).toBe(true)
+    expect(ws.graphBuilt).toBe(true)
+    expect(useGraphStore().nodes).toHaveLength(2)
+    expect(query.history).toEqual(['g.V()'])
+  })
+
+  it('scalar result falls back to table and does not fetch a graph', async () => {
+    vi.mocked(client.runQuery).mockResolvedValue({ results: [s('long', '3')], truncated: false })
+    const ws = useWorkspaceStore()
+    useQueryStore().script = 'g.V().count()'
+    await ws.runQuery('c1')
+    expect(ws.view).toBe('table')
+    expect(ws.graphable).toBe(false)
+    expect(ws.graphBuilt).toBe(false)
+    expect(client.fetchSubgraph).not.toHaveBeenCalled()
+  })
+
+  it('table preference sticks and graph builds lazily once per result', async () => {
+    vi.mocked(client.runQuery).mockResolvedValue({ results: [toValue(alice)], truncated: false })
+    vi.mocked(client.fetchSubgraph).mockResolvedValue({ nodes: [alice], edges: [] })
+    const ws = useWorkspaceStore()
+    useQueryStore().script = 'g.V()'
+    await ws.runQuery('c1')
+    await ws.setView('table', 'c1')
+    expect(ws.preferredView).toBe('table')
+    vi.mocked(client.fetchSubgraph).mockClear()
+    await ws.runQuery('c1')
+    expect(ws.view).toBe('table')
+    expect(client.fetchSubgraph).not.toHaveBeenCalled()
+    await ws.setView('graph', 'c1')
+    expect(ws.view).toBe('graph')
+    expect(client.fetchSubgraph).toHaveBeenCalledTimes(1)
+    await ws.setView('table', 'c1')
+    await ws.setView('graph', 'c1')
+    expect(client.fetchSubgraph).toHaveBeenCalledTimes(1)
+  })
+
+  it('graph preference falls back for a scalar result and returns for the next graphable one', async () => {
+    const ws = useWorkspaceStore()
+    useQueryStore().script = 'g.V()'
+    vi.mocked(client.runQuery).mockResolvedValueOnce({ results: [toValue(alice)], truncated: false })
+    await ws.runQuery('c1')
+    await ws.setView('graph', 'c1')
+    vi.mocked(client.runQuery).mockResolvedValueOnce({ results: [s('long', '3')], truncated: false })
+    await ws.runQuery('c1')
+    expect(ws.view).toBe('table')
+    expect(ws.graphable).toBe(false)
+    expect(ws.preferredView).toBe('graph')
+    vi.mocked(client.runQuery).mockResolvedValueOnce({ results: [toValue(alice)], truncated: false })
+    await ws.runQuery('c1')
+    expect(ws.view).toBe('graph')
+    expect(ws.preferredView).toBe('graph')
+  })
+
+  it('Raw leaves preferredView unchanged and Graph is ignored while non-graphable', async () => {
+    vi.mocked(client.runQuery).mockResolvedValue({ results: [s('long', '3')], truncated: false })
+    const ws = useWorkspaceStore()
+    useQueryStore().script = 'g.V().count()'
+    await ws.runQuery('c1')
+    await ws.setView('raw', 'c1')
+    expect(ws.view).toBe('raw')
+    expect(ws.preferredView).toBeNull()
+    await ws.setView('graph', 'c1')
+    expect(ws.view).toBe('raw')
+    await ws.setView('table', 'c1')
+    expect(ws.preferredView).toBe('table')
+    await ws.setView('raw', 'c1')
+    expect(ws.preferredView).toBe('table')
+  })
+
+  it('failed query resets source to landing, sets error and keeps preferredView', async () => {
+    vi.mocked(client.runQuery).mockResolvedValueOnce({ results: [toValue(alice)], truncated: false })
+    const ws = useWorkspaceStore()
+    const query = useQueryStore()
+    query.script = 'g.V()'
+    await ws.runQuery('c1')
+    await ws.setView('table', 'c1')
+    vi.mocked(client.runQuery).mockRejectedValueOnce(new Error('syntax error'))
+    await ws.runQuery('c1')
+    expect(ws.source).toBeNull()
+    expect(query.error).toBe('syntax error')
+    expect(query.result).toBeNull()
+    expect(ws.preferredView).toBe('table')
+    expect(useGraphStore().nodes).toEqual([])
+  })
+
+  it('running clears the previous result immediately and blocks concurrent runs', async () => {
+    vi.mocked(client.runQuery).mockResolvedValueOnce({ results: [toValue(alice)], truncated: false })
+    const ws = useWorkspaceStore()
+    const query = useQueryStore()
+    query.script = 'g.V()'
+    await ws.runQuery('c1')
+    let resolve!: (v: QueryResult) => void
+    vi.mocked(client.runQuery).mockReturnValueOnce(new Promise((r) => { resolve = r }))
+    const pending = ws.runQuery('c1')
+    expect(query.running).toBe(true)
+    expect(query.result).toBeNull()
+    expect(ws.source).toBe('query')
+    expect(useGraphStore().nodes).toEqual([])
+    void ws.runQuery('c1')
+    expect(client.runQuery).toHaveBeenCalledTimes(2)
+    resolve({ results: [s('long', '1')], truncated: false })
+    await pending
+    expect(query.running).toBe(false)
+    expect(ws.view).toBe('table')
+  })
+
+  it('stale query response is ignored after a label click', async () => {
+    let resolveQuery!: (v: QueryResult) => void
+    vi.mocked(client.runQuery).mockReturnValueOnce(new Promise((r) => { resolveQuery = r }))
+    vi.mocked(client.fetchElements).mockResolvedValue({ elements: [toValue(alice), toValue(bob)], hasMore: false })
+    const ws = useWorkspaceStore()
+    const query = useQueryStore()
+    query.script = 'g.V()'
+    const pending = ws.runQuery('c1')
+    await ws.runLabel('c1', 'vertex', 'gvperson', 'g2')
+    resolveQuery({ results: [s('long', '99')], truncated: false })
+    await pending
+    expect(ws.source).toBe('browse')
+    expect(ws.view).toBe('graph')
+    expect(query.result).toBeNull()
+    expect(query.error).toBeNull()
+    expect(query.script).toBe("g2.V().hasLabel('gvperson')")
+    expect(useGraphStore().nodes).toHaveLength(2)
+    expect(query.running).toBe(false)
+  })
+
+  it('label click loads the browse page and seeds the graph from page elements', async () => {
+    vi.mocked(client.fetchElements).mockResolvedValue({ elements: [toValue(alice), toValue(bob)], hasMore: false })
+    const ws = useWorkspaceStore()
+    await ws.runLabel('c1', 'vertex', 'gvperson', 'g')
+    expect(client.fetchElements).toHaveBeenCalledWith('c1', {
+      kind: 'vertex', label: 'gvperson', offset: 0, limit: 50, search: undefined,
+    })
+    expect(ws.source).toBe('browse')
+    expect(ws.view).toBe('graph')
+    expect(ws.graphable).toBe(true)
+    expect(useGraphStore().nodes).toHaveLength(2)
+    expect(useQueryStore().script).toBe("g.V().hasLabel('gvperson')")
+  })
+
+  it('browse page changes keep the current view, update graphability and re-seed in graph view', async () => {
+    vi.mocked(client.fetchElements).mockResolvedValue({ elements: [toValue(alice)], hasMore: false })
+    vi.mocked(client.fetchSubgraph).mockResolvedValue({ nodes: [alice], edges: [] })
+    const ws = useWorkspaceStore()
+    await ws.runLabel('c1', 'vertex', 'gvperson', 'g')
+    expect(ws.view).toBe('graph')
+    useBrowseStore().elements = []
+    await ws.browsePageChanged('c1')
+    expect(ws.graphable).toBe(false)
+    expect(ws.view).toBe('table')
+    expect(ws.preferredView).toBeNull()
+    useBrowseStore().elements = [toValue(alice), toValue(bob)]
+    await ws.browsePageChanged('c1')
+    expect(ws.graphable).toBe(true)
+    expect(ws.view).toBe('table')
+    expect(useGraphStore().nodes).toEqual([])
+  })
+
+  it('reset clears result, selection, graph and view preference', async () => {
+    vi.mocked(client.runQuery).mockResolvedValue({ results: [toValue(alice)], truncated: false })
+    const ws = useWorkspaceStore()
+    useQueryStore().script = 'g.V()'
+    await ws.runQuery('c1')
+    await ws.setView('table', 'c1')
+    useBrowseStore().selected = { kind: 'vertex', id: alice.id }
+    ws.reset()
+    expect(ws.source).toBeNull()
+    expect(ws.view).toBe('graph')
+    expect(ws.preferredView).toBeNull()
+    expect(ws.graphable).toBe(false)
+    expect(useQueryStore().result).toBeNull()
+    expect(useGraphStore().nodes).toEqual([])
+    expect(useBrowseStore().selected).toBeNull()
+  })
+})
