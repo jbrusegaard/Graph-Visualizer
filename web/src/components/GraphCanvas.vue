@@ -22,6 +22,7 @@ const props = defineProps<{
 
 const emit = defineEmits<{
   (e: 'select', vertex: Vertex): void
+  (e: 'select-edge', edge: Edge): void
   (e: 'expand', vertex: Vertex): void
   (e: 'collapse', vertex: Vertex): void
   (e: 'update:layout', layout: GraphLayout): void
@@ -184,8 +185,12 @@ function createCy() {
   ensureFcose()
   cy?.destroy()
   nodeByKey.clear()
+  const edgeByKey = new Map<string, Edge>()
   for (const n of visibleNodes.value) {
     nodeByKey.set(idKey(n.id), n)
+  }
+  for (const e of props.edges) {
+    edgeByKey.set(`edge:${idKey(e.id)}`, e)
   }
   cy = cytoscape({
     container: el,
@@ -205,6 +210,12 @@ function createCy() {
     const v = nodeByKey.get(evt.target.id())
     if (v) {
       emit('expand', v)
+    }
+  })
+  cy.on('tap', 'edge', (evt) => {
+    const e = edgeByKey.get(evt.target.id())
+    if (e) {
+      emit('select-edge', e)
     }
   })
   cy.on('mouseover', 'edge', (evt) => {
@@ -283,9 +294,7 @@ onBeforeUnmount(() => {
     <p v-if="clippedCount > 0" class="graph-warning" role="status">
       Showing the first {{ MAX_NODES }} of {{ nodes.length }} nodes.
     </p>
-    <p v-if="!nodes.length" class="hint graph-empty">
-      No nodes to show. Select a vertex label in the sidebar to plot its page.
-    </p>
+    <p v-if="!nodes.length" class="hint graph-empty">No vertices or edges to plot.</p>
     <div v-show="nodes.length" ref="container" class="graph-canvas"></div>
   </div>
 </template>

@@ -4,12 +4,15 @@ import GraphCanvas from './GraphCanvas.vue'
 import type { Edge, Vertex } from '../api/types'
 
 const mocks = vi.hoisted(() => ({ created: [] as any[] }))
+const handlers: Record<string, (evt: any) => void> = {}
 
 vi.mock('cytoscape', () => {
   const fn: any = vi.fn((opts: any) => {
     mocks.created.push(opts)
     return {
-      on: vi.fn(),
+      on: vi.fn((event: string, selector: string, cb: (evt: any) => void) => {
+        handlers[`${event}:${selector}`] = cb
+      }),
       destroy: vi.fn(),
       elements: vi.fn(() => ({ unselect: vi.fn() })),
       getElementById: vi.fn(() => ({ select: vi.fn() })),
@@ -78,7 +81,15 @@ describe('GraphCanvas', () => {
     const wrapper = mount(GraphCanvas, {
       props: { nodes: [], edges: [], selectedKey: null, layout: 'fcose' },
     })
-    expect(wrapper.text()).toContain('No nodes')
+    expect(wrapper.text()).toContain('No vertices or edges')
+  })
+
+  it('emits select-edge when an edge is tapped', () => {
+    const wrapper = mount(GraphCanvas, {
+      props: { nodes: [alice, bob], edges: [edge], selectedKey: null, layout: 'fcose' },
+    })
+    handlers['tap:edge']({ target: { id: () => 'edge:string:k1' } })
+    expect(wrapper.emitted('select-edge')?.[0]?.[0]).toEqual(edge)
   })
 
   it('caps rendered nodes at 500 and warns when clipping', () => {
