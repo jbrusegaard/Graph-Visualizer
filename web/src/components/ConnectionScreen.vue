@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { onMounted, reactive, ref } from 'vue'
+import ThemeToggle from './ThemeToggle.vue'
 import { useConnectionsStore, type ConnectionProfile } from '../stores/connections'
 
 const connections = useConnectionsStore()
@@ -70,8 +71,11 @@ async function submit() {
   <div class="connect-screen">
     <div class="connect-card">
       <header class="connect-head">
-        <h1>gremlin-viewer</h1>
-        <p class="hint">Connect to a Gremlin server to browse its graph.</p>
+        <div class="connect-heading">
+          <h1>gremlin-viewer</h1>
+          <p class="hint">Connect to a Gremlin server to browse its graph.</p>
+        </div>
+        <ThemeToggle />
       </header>
       <div class="connect-grid">
         <aside class="profiles">
@@ -156,7 +160,15 @@ async function submit() {
 }
 
 .connect-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--space-4);
   margin-bottom: var(--space-5);
+}
+
+.connect-heading {
+  min-width: 0;
 }
 
 .connect-head h1 {

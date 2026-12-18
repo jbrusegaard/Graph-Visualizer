@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { flushPromises, mount } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
 import Workspace from './Workspace.vue'
+import ThemeToggle from './ThemeToggle.vue'
 import { useConnectionsStore } from '../stores/connections'
 import { useQueryStore } from '../stores/query'
 import { useSchemaStore } from '../stores/schema'
@@ -82,6 +83,22 @@ describe('Workspace', () => {
     expect(wrapper.find('.tabs').exists()).toBe(false)
     expect(wrapper.findAll('.result-table tbody tr')).toHaveLength(1)
     expect(wrapper.find('.notice').text()).toContain('mutations apply immediately')
+  })
+
+  it('includes the shared theme toggle in the connected top bar', () => {
+    const connections = useConnectionsStore()
+    connections.activeId = 'c1'
+    connections.activeProfile = {
+      id: 'p1',
+      name: 'Local',
+      url: 'ws://localhost:8182/gremlin',
+      traversalSource: 'g',
+    }
+    connections.status = 'connected'
+
+    const wrapper = mount(Workspace)
+
+    expect(wrapper.findComponent(ThemeToggle).exists()).toBe(true)
   })
 
   it('clicking a sidebar label runs its query and shows the browse table', async () => {
