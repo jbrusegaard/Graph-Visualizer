@@ -10,7 +10,7 @@ import { labelColor } from '../colors'
 type GraphLayout = 'fcose' | 'concentric' | 'grid'
 
 // The canvas renders at most this many nodes regardless of who supplies them
-// (Explore page seeding, Console results, neighbor expansion).
+// (query and browse results, neighbor expansion).
 const MAX_NODES = 500
 
 const props = defineProps<{

@@ -179,13 +179,15 @@ watch(
           <div v-if="historyOpen" class="popover history-popover">
             <ul v-if="query.history.length" class="history-list">
               <li v-for="(item, i) in query.history" :key="i">
-                <button type="button" class="history-item mono" @click="pickHistory(i)">
+                <button type="button" class="history-item mono" :title="item" @click="pickHistory(i)">
                   {{ item }}
                 </button>
               </li>
             </ul>
             <p v-else class="hint">No history yet.</p>
-            <button type="button" class="btn" @click="query.clearHistory()">Clear history</button>
+            <button v-if="query.history.length" type="button" class="btn" @click="query.clearHistory()">
+              Clear history
+            </button>
           </div>
         </div>
         <div class="popover-anchor">

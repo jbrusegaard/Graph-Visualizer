@@ -41,7 +41,7 @@ export const useWorkspaceStore = defineStore('workspace', {
       query.clearResult()
       query.running = false
       useGraphStore().reset()
-      useBrowseStore().resetSelection()
+      useBrowseStore().reset()
       useSchemaStore().clearSelection()
     },
     applyResultGraphability(graphable: boolean) {
@@ -88,7 +88,9 @@ export const useWorkspaceStore = defineStore('workspace', {
         }
         return
       } finally {
-        query.running = false
+        if (gen === this.generation) {
+          query.running = false
+        }
       }
       if (gen !== this.generation || result === null) {
         return
@@ -103,6 +105,7 @@ export const useWorkspaceStore = defineStore('workspace', {
       const query = useQueryStore()
       const browse = useBrowseStore()
       const gen = ++this.generation
+      query.running = false
       query.result = null
       query.error = null
       query.script = labelScript(source, kind, label)

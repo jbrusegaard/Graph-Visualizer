@@ -124,6 +124,7 @@ describe('ResultArea', () => {
     await wrapper.findAll('button').find((b) => b.text() === 'Raw JSON')!.trigger('click')
     await flushPromises()
     expect(wrapper.find('.raw').text()).toContain('"hello"')
+    expect(wrapper.find('.graph-note').exists()).toBe(false)
   })
 
   it('shows Running and hides the toolbar while a query is in flight', async () => {
@@ -193,6 +194,24 @@ describe('ResultArea', () => {
     useGraphStore().error = 'neighbors boom'
     await flushPromises()
     expect(wrapper.find('.warning').text()).toContain('neighbors boom')
+  })
+
+  it('shows a graph error even when a stale warning is present', async () => {
+    vi.mocked(client.runQuery).mockResolvedValue({
+      results: [toValue(alice), toValue(bob)],
+      truncated: false,
+    })
+    vi.mocked(client.fetchSubgraph).mockResolvedValue({ nodes: [alice, bob], edges: [k1] })
+    const wrapper = mount(ResultArea)
+    await wrapper
+      .findAll('.landing button')
+      .find((b) => b.text() === 'Sample vertices')!
+      .trigger('click')
+    await flushPromises()
+    useGraphStore().warning = 'Showing at most 500 nodes — 1 more not shown.'
+    useGraphStore().error = 'neighbors boom'
+    await flushPromises()
+    expect(wrapper.find('.warning').text()).toBe('neighbors boom')
   })
 
   it('shows the empty table state for an empty query result with Graph disabled', async () => {

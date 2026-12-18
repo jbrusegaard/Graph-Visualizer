@@ -162,6 +162,9 @@ describe('graph store', () => {
     const store = useGraphStore()
     await store.seedFromResults('c1', many.map(toValue))
     expect(vi.mocked(client.fetchSubgraph).mock.calls[0][1]).toHaveLength(500)
+    expect(store.nodes).toHaveLength(502)
+    expect(store.nodes[0].id.value).toBe('v0')
+    expect(store.nodes[501].id.value).toBe('v501')
   })
 
   it('non-graphable results clear the graph without fetching', async () => {
@@ -249,6 +252,44 @@ describe('graph store', () => {
     const store = useGraphStore()
     await store.expand('c1', alice)
     expect(store.error).toBe('neighbors boom')
+    expect(store.loading).toBe(false)
+  })
+
+  it('ignores a stale expand response after reset', async () => {
+    vi.mocked(client.fetchSubgraph).mockResolvedValue({ nodes: [alice], edges: [] })
+    let resolve!: (v: Subgraph) => void
+    vi.mocked(client.fetchNeighbors).mockReturnValue(
+      new Promise((r) => {
+        resolve = r
+      }),
+    )
+    const store = useGraphStore()
+    await store.seedFromResults('c1', [toValue(alice)])
+    const pending = store.expand('c1', alice)
+    store.reset()
+    resolve({ nodes: [bob], edges: [k1] })
+    await pending
+    expect(store.nodes).toEqual([])
+    expect(store.edges).toEqual([])
+    expect(store.error).toBeNull()
+    expect(store.loading).toBe(false)
+  })
+
+  it('ignores a stale expand error after reset', async () => {
+    vi.mocked(client.fetchSubgraph).mockResolvedValue({ nodes: [alice], edges: [] })
+    let reject!: (err: Error) => void
+    vi.mocked(client.fetchNeighbors).mockReturnValue(
+      new Promise((_, r) => {
+        reject = r
+      }),
+    )
+    const store = useGraphStore()
+    await store.seedFromResults('c1', [toValue(alice)])
+    const pending = store.expand('c1', alice)
+    store.reset()
+    reject(new Error('neighbors boom'))
+    await pending
+    expect(store.error).toBeNull()
     expect(store.loading).toBe(false)
   })
 })

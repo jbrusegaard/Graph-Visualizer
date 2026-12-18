@@ -210,7 +210,7 @@ function forward() {
             Table
           </button>
         </div>
-        <span v-if="!workspace.graphable" class="graph-note hint">
+        <span v-if="!workspace.graphable && workspace.view !== 'raw'" class="graph-note hint">
           No vertices or edges in this result — showing Table.
         </span>
         <span class="spacer"></span>
@@ -249,8 +249,8 @@ function forward() {
             />
             <p v-else-if="graph.loading" class="hint">Loading graph…</p>
             <p v-else class="hint">No vertices or edges to plot.</p>
-            <p v-if="graph.warning || graph.error" class="warning" role="status">
-              {{ graph.warning || graph.error }}
+            <p v-if="graph.error || graph.warning" class="warning" role="status">
+              {{ graph.error || graph.warning }}
             </p>
           </template>
 

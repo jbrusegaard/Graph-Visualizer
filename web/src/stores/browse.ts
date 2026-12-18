@@ -40,6 +40,8 @@ export const useBrowseStore = defineStore('browse', {
     },
     resetSelection() {
       this.selectionSeq++
+      this.loadSeq++
+      this.loading = false
       this.selected = null
       this.detail = null
       this.detailLoading = false

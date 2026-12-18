@@ -94,7 +94,7 @@ export const useGraphStore = defineStore('graph', {
           return
         }
         if (extracted.edges.length === 0) {
-          this.nodes = sub.nodes.length ? sub.nodes : extracted.vertices
+          this.nodes = withEndpointPlaceholders(extracted.vertices, sub.nodes, sub.edges)
           this.edges = sub.edges
         } else {
           this.nodes = withEndpointPlaceholders(extracted.vertices, sub.nodes, extracted.edges)
@@ -117,10 +117,14 @@ export const useGraphStore = defineStore('graph', {
       }
     },
     async expand(connId: string, vertex: Vertex) {
+      const seq = this.seedSeq
       this.loading = true
       this.error = null
       try {
         const sub = await fetchNeighbors(connId, { id: vertex.id, direction: 'both' })
+        if (seq !== this.seedSeq) {
+          return
+        }
         const kept = new Set(this.nodes.map((n) => idKey(n.id)))
         const edgeKeys = new Set(this.edges.map((e) => idKey(e.id)))
         const newNodes: Vertex[] = []
@@ -154,9 +158,14 @@ export const useGraphStore = defineStore('graph', {
         this.warning =
           clipped > 0 ? `Showing at most ${MAX_GRAPH_NODES} nodes — ${clipped} more not shown.` : null
       } catch (err) {
+        if (seq !== this.seedSeq) {
+          return
+        }
         this.error = err instanceof Error ? err.message : String(err)
       } finally {
-        this.loading = false
+        if (seq === this.seedSeq) {
+          this.loading = false
+        }
       }
     },
     collapse(vertex: Vertex) {

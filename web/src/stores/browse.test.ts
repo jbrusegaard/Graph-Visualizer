@@ -166,6 +166,34 @@ describe('browse store', () => {
     expect(store.elements.map((e) => e.id?.value)).toEqual(['bob'])
   })
 
+  it('ignores a stale page response after resetSelection', async () => {
+    let resolve!: (v: { elements: Value[]; hasMore: boolean }) => void
+    vi.mocked(client.fetchElements).mockReturnValue(new Promise((r) => { resolve = r }))
+    const store = useBrowseStore()
+    const pending = store.loadPage('c1', 0)
+    expect(store.loading).toBe(true)
+    store.resetSelection()
+    expect(store.loading).toBe(false)
+    resolve({ elements: [vertexValue(alice)], hasMore: true })
+    await pending
+    expect(store.elements).toEqual([])
+    expect(store.hasMore).toBe(false)
+    expect(store.error).toBeNull()
+    expect(store.loading).toBe(false)
+  })
+
+  it('ignores a stale page error after resetSelection', async () => {
+    let reject!: (err: Error) => void
+    vi.mocked(client.fetchElements).mockReturnValue(new Promise((_, r) => { reject = r }))
+    const store = useBrowseStore()
+    const pending = store.loadPage('c1', 0)
+    store.resetSelection()
+    reject(new Error('elements boom'))
+    await pending
+    expect(store.error).toBeNull()
+    expect(store.loading).toBe(false)
+  })
+
   it('ignores a stale detail response after resetSelection', async () => {
     let resolve!: (d: ElementDetail) => void
     vi.mocked(client.fetchElement).mockReturnValue(new Promise((r) => { resolve = r }))

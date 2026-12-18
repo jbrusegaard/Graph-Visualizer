@@ -30,7 +30,10 @@ function isSelected(i: number): boolean {
   return element !== null && idKey(element.id) === props.selectedKey
 }
 
-function onRowClick(i: number): void {
+function onRowClick(i: number, event: MouseEvent): void {
+  if ((event.target as Element | null)?.closest?.('button')) {
+    return
+  }
   const element = elementAt(i)
   if (element) {
     emit('select', element)
@@ -54,7 +57,7 @@ function onNavigate(payload: { kind: 'vertex' | 'edge'; id: GremlinID }): void {
         v-for="(row, ri) in table.rows"
         :key="ri"
         :class="{ selected: isSelected(ri), selectable: elementAt(ri) !== null }"
-        @click="onRowClick(ri)"
+        @click="onRowClick(ri, $event)"
       >
         <td v-for="(cell, ci) in row" :key="ci">
           <ValueView :value="cell" compact @navigate="onNavigate" />

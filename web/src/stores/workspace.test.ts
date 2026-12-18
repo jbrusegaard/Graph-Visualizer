@@ -163,6 +163,55 @@ describe('workspace store', () => {
     expect(query.running).toBe(false)
   })
 
+  it('a label click during a running query clears running so Run is usable immediately', async () => {
+    let resolveQuery!: (v: QueryResult) => void
+    vi.mocked(client.runQuery).mockReturnValueOnce(new Promise((r) => { resolveQuery = r }))
+    vi.mocked(client.fetchElements).mockResolvedValue({ elements: [toValue(alice)], hasMore: false })
+    vi.mocked(client.fetchSubgraph).mockResolvedValue({ nodes: [alice], edges: [] })
+    const ws = useWorkspaceStore()
+    const query = useQueryStore()
+    query.script = 'g.V()'
+    const pending = ws.runQuery('c1')
+    expect(query.running).toBe(true)
+    await ws.runLabel('c1', 'vertex', 'gvperson', 'g')
+    expect(query.running).toBe(false)
+    vi.mocked(client.runQuery).mockResolvedValueOnce({ results: [s('long', '1')], truncated: false })
+    query.script = 'g.V().count()'
+    const next = ws.runQuery('c1')
+    expect(query.running).toBe(true)
+    resolveQuery({ results: [toValue(bob)], truncated: false })
+    await pending
+    await next
+    expect(query.running).toBe(false)
+    expect(ws.source).toBe('query')
+  })
+
+  it('a stale query settling does not clear the newer query running flag', async () => {
+    let resolveA!: (v: QueryResult) => void
+    let resolveB!: (v: QueryResult) => void
+    vi.mocked(client.runQuery)
+      .mockReturnValueOnce(new Promise((r) => { resolveA = r }))
+      .mockReturnValueOnce(new Promise((r) => { resolveB = r }))
+    vi.mocked(client.fetchElements).mockResolvedValue({ elements: [toValue(alice)], hasMore: false })
+    vi.mocked(client.fetchSubgraph).mockResolvedValue({ nodes: [alice], edges: [] })
+    const ws = useWorkspaceStore()
+    const query = useQueryStore()
+    query.script = 'g.V()'
+    const pendingA = ws.runQuery('c1')
+    await ws.runLabel('c1', 'vertex', 'gvperson', 'g')
+    expect(query.running).toBe(false)
+    query.script = 'g.V().limit(1)'
+    const pendingB = ws.runQuery('c1')
+    expect(query.running).toBe(true)
+    resolveA({ results: [s('long', '99')], truncated: false })
+    await pendingA
+    expect(query.running).toBe(true)
+    resolveB({ results: [s('long', '1')], truncated: false })
+    await pendingB
+    expect(query.running).toBe(false)
+    expect(ws.source).toBe('query')
+  })
+
   it('label click loads the browse page and seeds the graph from page elements', async () => {
     vi.mocked(client.fetchElements).mockResolvedValue({ elements: [toValue(alice), toValue(bob)], hasMore: false })
     const ws = useWorkspaceStore()
@@ -202,6 +251,7 @@ describe('workspace store', () => {
     await ws.runQuery('c1')
     await ws.setView('table', 'c1')
     useBrowseStore().selected = { kind: 'vertex', id: alice.id }
+    useBrowseStore().elements = [toValue(alice)]
     ws.reset()
     expect(ws.source).toBeNull()
     expect(ws.view).toBe('graph')
@@ -210,5 +260,6 @@ describe('workspace store', () => {
     expect(useQueryStore().result).toBeNull()
     expect(useGraphStore().nodes).toEqual([])
     expect(useBrowseStore().selected).toBeNull()
+    expect(useBrowseStore().elements).toEqual([])
   })
 })

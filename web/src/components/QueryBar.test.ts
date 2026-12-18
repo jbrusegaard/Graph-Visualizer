@@ -88,6 +88,18 @@ describe('QueryBar', () => {
     expect(query.history).toEqual([])
   })
 
+  it('History popover hides Clear history when empty and titles stored scripts', async () => {
+    const query = useQueryStore()
+    query.history = []
+    const wrapper = mount(QueryBar)
+    await button(wrapper, 'History').trigger('click')
+    expect(wrapper.find('.history-popover').text()).toContain('No history yet.')
+    expect(wrapper.findAll('button').some((b) => b.text().includes('Clear history'))).toBe(false)
+    query.history = ['g.V().hasLabel("gvperson")']
+    await nextTick()
+    expect(wrapper.find('.history-item').attributes('title')).toBe('g.V().hasLabel("gvperson")')
+  })
+
   it('Options popover edits timeout and max results', async () => {
     const query = useQueryStore()
     const wrapper = mount(QueryBar)

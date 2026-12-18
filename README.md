@@ -62,7 +62,7 @@ browser's localStorage; the password is kept in memory for the session only.
 Tested against **TinkerPop 3.7.4 and 3.8.1** Gremlin Server (TinkerGraph, GraphBinary). The viewer
 talks WebSocket (`ws://` / `wss://`), supports basic auth and one traversal source per connection.
 
-- Browse and query editor scripts are submitted as **scripts** (never client-built bytecode), so
+- Browse queries and query editor scripts are submitted as **scripts** (never client-built bytecode), so
   they are evaluated by the server's own version — this avoids the 3.7/3.8 `Iterate()`/`discard()`
   bytecode pairing trap. All user values (IDs, labels, search text, offsets) travel as bindings.
   In `/api/.../query` bindings, JSON integers are sent as Gremlin `Long` (`int64`) and fractional

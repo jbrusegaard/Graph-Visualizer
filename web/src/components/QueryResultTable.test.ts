@@ -49,4 +49,13 @@ describe('QueryResultTable', () => {
     await wrapper.find('tbody tr button').trigger('click')
     expect(wrapper.emitted('select')?.[0]?.[0]).toEqual({ kind: 'vertex', id: bob.id })
   })
+
+  it('clicking a vertex chip inside a selectable row emits a single select', async () => {
+    const wrapper = mount(QueryResultTable, {
+      props: { results: [alice, s('long', '3')], selectedKey: null },
+    })
+    await wrapper.find('tbody tr button').trigger('click')
+    expect(wrapper.emitted('select')).toHaveLength(1)
+    expect(wrapper.emitted('select')?.[0]?.[0]).toEqual({ kind: 'vertex', id: alice.id })
+  })
 })
