@@ -3,6 +3,10 @@ import { computed } from 'vue'
 import { cycleThemePreference, resolvedTheme, themePreference } from '../theme'
 
 const accessibleLabel = computed(() => `Theme: ${themePreference.value}; change theme`)
+const displayLabel = computed(() => {
+  const preference = themePreference.value
+  return preference.charAt(0).toUpperCase() + preference.slice(1)
+})
 </script>
 
 <template>
@@ -46,7 +50,7 @@ const accessibleLabel = computed(() => `Theme: ${themePreference.value}; change 
     >
       <path d="M20.5 14.5A8.5 8.5 0 0 1 9.5 3.5a8.5 8.5 0 1 0 11 11Z" />
     </svg>
-    <span>{{ themePreference }}</span>
+    <span>{{ displayLabel }}</span>
   </button>
 </template>
 
