@@ -196,14 +196,15 @@ function groupEdges(edges: EdgeWithNeighbor[]): { label: string; edges: EdgeWith
 
 .props {
   display: grid;
-  grid-template-columns: minmax(60px, auto) 1fr;
-  gap: 4px var(--space-3);
+  grid-template-columns: minmax(60px, auto) minmax(0, 1fr);
+  gap: 6px var(--space-3);
   margin: 0;
 }
 
 .props dt {
   color: var(--fg-muted);
   font-size: var(--text-sm);
+  overflow-wrap: anywhere;
 }
 
 .props dd {
@@ -211,6 +212,17 @@ function groupEdges(edges: EdgeWithNeighbor[]): { label: string; edges: EdgeWith
   display: flex;
   flex-wrap: wrap;
   gap: 4px;
+  min-width: 0;
+  align-items: flex-start;
+}
+
+.props dd :deep(.prop-value) {
+  min-width: 0;
+  max-width: 100%;
+}
+
+.props dd :deep(.string-block.detail) {
+  width: 100%;
 }
 
 .edge-group {

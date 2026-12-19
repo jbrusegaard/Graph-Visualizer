@@ -68,6 +68,15 @@ textarea {
   border-color: var(--fg-muted);
 }
 
+.btn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.btn:disabled:hover {
+  border-color: var(--border-strong);
+}
+
 .btn-primary {
   display: inline-flex;
   align-items: center;

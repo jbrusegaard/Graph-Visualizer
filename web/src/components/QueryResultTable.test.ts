@@ -58,4 +58,41 @@ describe('QueryResultTable', () => {
     expect(wrapper.emitted('select')).toHaveLength(1)
     expect(wrapper.emitted('select')?.[0]?.[0]).toEqual({ kind: 'vertex', id: alice.id })
   })
+
+  it('previews long multiline strings and expands them without selecting the row', async () => {
+    const body = 'First line\nSecond line\nThird line\nFourth line\nFifth line'
+    const note: Value = {
+      type: 'vertex',
+      id: { type: 'string', value: 'note-1' },
+      label: 'gvnote',
+      props: { body: [s('string', body)] },
+    }
+    const wrapper = mount(QueryResultTable, { props: { results: [note], selectedKey: null } })
+    const preview = wrapper.find('.string-block.compact')
+    expect(preview.exists()).toBe(true)
+    expect(preview.text()).toContain('First line')
+    expect(preview.text()).toContain('Third line')
+    expect(preview.text()).not.toContain('Fifth line')
+    const toggle = preview.find('.string-toggle')
+    expect(toggle.text()).toBe('Show more')
+    await toggle.trigger('click')
+    expect(preview.find('.string-text').text()).toContain('Fifth line')
+    expect(preview.find('.string-toggle').text()).toBe('Show less')
+    expect(wrapper.emitted('select')).toBeUndefined()
+  })
+
+  it('marks numeric columns so values and headers align right', () => {
+    const row: Value = {
+      type: 'vertex',
+      id: { type: 'string', value: 'alice' },
+      label: 'gvperson',
+      props: { age: [s('long', '31')], name: [s('string', 'Alice')] },
+    }
+    const wrapper = mount(QueryResultTable, { props: { results: [row], selectedKey: null } })
+    const headers = wrapper.findAll('thead th')
+    const ageHeader = headers.find((th) => th.text() === 'age')
+    const nameHeader = headers.find((th) => th.text() === 'name')
+    expect(ageHeader?.classes()).toContain('numeric')
+    expect(nameHeader?.classes()).not.toContain('numeric')
+  })
 })

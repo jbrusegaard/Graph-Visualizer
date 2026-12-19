@@ -15,6 +15,17 @@ const emit = defineEmits<{
   (e: 'navigate', payload: { kind: 'vertex' | 'edge'; id: GremlinID }): void
 }>()
 
+const NUMERIC_KINDS = new Set(['int', 'long', 'bigint', 'double'])
+
+function isNumericValue(value: Value): boolean {
+  return (
+    value.type === 'scalar' &&
+    value.scalar !== null &&
+    value.scalar !== undefined &&
+    NUMERIC_KINDS.has(value.scalar.kind)
+  )
+}
+
 const columns = computed(() => {
   const keys = new Set<string>()
   for (const el of props.elements) {
@@ -23,6 +34,20 @@ const columns = computed(() => {
     }
   }
   return Array.from(keys).sort()
+})
+
+const numericColumns = computed(() => {
+  const result = new Set<string>()
+  for (const col of columns.value) {
+    const values: Value[] = []
+    for (const el of props.elements) {
+      values.push(...(el.props?.[col] || []))
+    }
+    if (values.length > 0 && values.every(isNumericValue)) {
+      result.add(col)
+    }
+  }
+  return result
 })
 
 function rowKey(el: Value): string {
@@ -37,7 +62,13 @@ function rowKey(el: Value): string {
         <tr>
           <th>id</th>
           <th>{{ kind === 'edge' ? 'edge' : 'label' }}</th>
-          <th v-for="col in columns" :key="col">{{ col }}</th>
+          <th
+            v-for="col in columns"
+            :key="col"
+            :class="{ numeric: numericColumns.has(col) }"
+          >
+            {{ col }}
+          </th>
         </tr>
       </thead>
       <tbody>
@@ -48,14 +79,18 @@ function rowKey(el: Value): string {
           @click="emit('select', el)"
         >
           <td class="mono id-cell">{{ el.id?.value }}</td>
-          <td>
+          <td class="label-cell">
             <template v-if="kind === 'edge'">
               <span class="mono edge-label">{{ el.label }}</span>
               <span class="mono edge-endpoints">{{ el.outV?.value }} → {{ el.inV?.value }}</span>
             </template>
-            <template v-else>{{ el.label }}</template>
+            <span v-else class="mono label-text">{{ el.label }}</span>
           </td>
-          <td v-for="col in columns" :key="col">
+          <td
+            v-for="col in columns"
+            :key="col"
+            :class="{ numeric: numericColumns.has(col) }"
+          >
             <span class="cell-values">
               <ValueView
                 v-for="(v, i) in el.props?.[col] || []"
@@ -74,6 +109,8 @@ function rowKey(el: Value): string {
 
 <style scoped>
 .table-wrap {
+  flex: 0 1 auto;
+  min-height: 0;
   overflow: auto;
   border: 1px solid var(--border);
   border-radius: var(--radius);
@@ -82,17 +119,20 @@ function rowKey(el: Value): string {
 
 .element-table {
   width: 100%;
-  border-collapse: collapse;
+  border-collapse: separate;
+  border-spacing: 0;
   font-size: var(--text-sm);
 }
 
 .element-table th {
   position: sticky;
   top: 0;
+  z-index: 1;
   text-align: left;
-  padding: 6px 10px;
+  padding: 7px 10px;
   background: var(--bg-subtle);
   border-bottom: 1px solid var(--border);
+  font-family: var(--font-mono);
   font-size: var(--text-xs);
   font-weight: 600;
   color: var(--fg-muted);
@@ -103,6 +143,16 @@ function rowKey(el: Value): string {
   padding: 6px 10px;
   border-bottom: 1px solid var(--border);
   vertical-align: top;
+}
+
+.element-table tbody tr:last-child td {
+  border-bottom: 0;
+}
+
+.element-table th.numeric,
+.element-table td.numeric {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
 }
 
 .element-table tbody tr {
@@ -117,24 +167,43 @@ function rowKey(el: Value): string {
   background: var(--accent-soft);
 }
 
-.element-table tbody tr:last-child td {
-  border-bottom: 0;
+.element-table tbody tr.selected td:first-child {
+  box-shadow: inset 2px 0 0 var(--accent);
 }
 
 .cell-values {
   display: inline-flex;
   flex-wrap: wrap;
   gap: 4px;
-  align-items: baseline;
+  align-items: flex-start;
+  min-width: 0;
+  max-width: 100%;
+}
+
+.element-table td :deep(.scalar) {
+  white-space: nowrap;
 }
 
 .id-cell {
   white-space: nowrap;
+  color: var(--fg-muted);
+}
+
+.label-cell {
+  white-space: nowrap;
 }
 
 .edge-endpoints {
-  margin-left: var(--space-2);
+  display: block;
+  margin-top: 1px;
   color: var(--fg-muted);
   font-size: var(--text-xs);
+  font-weight: 400;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.label-text {
+  color: var(--fg);
 }
 </style>

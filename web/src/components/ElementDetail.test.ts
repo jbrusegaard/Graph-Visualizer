@@ -61,4 +61,26 @@ describe('ElementDetail', () => {
     const wrapper = mount(ElementDetail, { props: { detail: null, loading: false } })
     expect(wrapper.text()).toContain('Select an element')
   })
+
+  it('renders long multiline string properties as a block with preserved newlines', () => {
+    const noteDetail: ElementDetailData = {
+      kind: 'vertex',
+      vertex: {
+        vertex: {
+          id: { type: 'string', value: 'note-1' },
+          label: 'gvnote',
+          props: {
+            body: [s('string', 'line one\nline two\nline three\nline four')],
+          },
+        },
+        outEdges: [],
+        inEdges: [],
+      },
+    }
+    const wrapper = mount(ElementDetail, { props: { detail: noteDetail, loading: false } })
+    const block = wrapper.find('.string-block.detail')
+    expect(block.exists()).toBe(true)
+    expect(block.text()).toContain('line one')
+    expect(block.text()).toContain('line four')
+  })
 })
