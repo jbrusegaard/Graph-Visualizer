@@ -16,6 +16,34 @@ const emit = defineEmits<{ (e: 'select', payload: SelectPayload): void }>()
 
 const table = computed(() => flattenResults(props.results))
 
+const SHORT_COLUMNS = new Set(['id', 'label', 'outV', 'inV'])
+const NUMERIC_KINDS = new Set(['int', 'long', 'bigint', 'double'])
+
+function isNumericCell(cell: Value): boolean {
+  return (
+    cell.type === 'scalar' &&
+    cell.scalar !== null &&
+    cell.scalar !== undefined &&
+    NUMERIC_KINDS.has(cell.scalar.kind)
+  )
+}
+
+function isNullCell(cell: Value): boolean {
+  return cell.type === 'scalar' && cell.scalar?.kind === 'null'
+}
+
+const numericColumns = computed(() => {
+  const result = new Set<number>()
+  table.value.columns.forEach((_, ci) => {
+    const cells = table.value.rows.map((row) => row[ci])
+    const nonNull = cells.filter((cell) => !isNullCell(cell))
+    if (nonNull.length > 0 && nonNull.every(isNumericCell)) {
+      result.add(ci)
+    }
+  })
+  return result
+})
+
 // flattenResults preserves result order, so row i corresponds to props.results[i].
 function elementAt(i: number): SelectPayload | null {
   const result = props.results[i]
@@ -46,53 +74,106 @@ function onNavigate(payload: { kind: 'vertex' | 'edge'; id: GremlinID }): void {
 </script>
 
 <template>
-  <table class="result-table">
-    <thead>
-      <tr>
-        <th v-for="col in table.columns" :key="col">{{ col }}</th>
-      </tr>
-    </thead>
-    <tbody>
-      <tr
-        v-for="(row, ri) in table.rows"
-        :key="ri"
-        :class="{ selected: isSelected(ri), selectable: elementAt(ri) !== null }"
-        @click="onRowClick(ri, $event)"
-      >
-        <td v-for="(cell, ci) in row" :key="ci">
-          <ValueView :value="cell" compact @navigate="onNavigate" />
-        </td>
-      </tr>
-    </tbody>
-  </table>
+  <div class="table-wrap">
+    <table class="result-table">
+      <thead>
+        <tr>
+          <th
+            v-for="(col, ci) in table.columns"
+            :key="col"
+            :class="{ numeric: numericColumns.has(ci), nowrap: SHORT_COLUMNS.has(col) }"
+          >
+            {{ col }}
+          </th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr
+          v-for="(row, ri) in table.rows"
+          :key="ri"
+          :class="{ selected: isSelected(ri), selectable: elementAt(ri) !== null }"
+          @click="onRowClick(ri, $event)"
+        >
+          <td
+            v-for="(cell, ci) in row"
+            :key="ci"
+            :class="{
+              numeric: numericColumns.has(ci),
+              nowrap: SHORT_COLUMNS.has(table.columns[ci]),
+              'id-cell': table.columns[ci] === 'id' || table.columns[ci] === 'outV' || table.columns[ci] === 'inV',
+            }"
+          >
+            <ValueView :value="cell" compact @navigate="onNavigate" />
+          </td>
+        </tr>
+      </tbody>
+    </table>
+  </div>
 </template>
 
 <style scoped>
-.result-table {
-  width: 100%;
-  border-collapse: collapse;
-  font-size: var(--text-sm);
-  background: var(--bg-panel);
+.table-wrap {
+  flex: 0 1 auto;
+  min-height: 0;
+  overflow: auto;
   border: 1px solid var(--border);
   border-radius: var(--radius);
+  background: var(--bg-panel);
+}
+
+.result-table {
+  width: 100%;
+  border-collapse: separate;
+  border-spacing: 0;
+  font-size: var(--text-sm);
 }
 
 .result-table th {
   position: sticky;
   top: 0;
+  z-index: 1;
   text-align: left;
-  padding: 5px 8px;
+  padding: 7px 10px;
   background: var(--bg-subtle);
   border-bottom: 1px solid var(--border);
+  font-family: var(--font-mono);
   font-size: var(--text-xs);
+  font-weight: 600;
   color: var(--fg-muted);
   white-space: nowrap;
 }
 
 .result-table td {
-  padding: 5px 8px;
+  padding: 6px 10px;
   border-bottom: 1px solid var(--border);
   vertical-align: top;
+}
+
+.result-table tbody tr:last-child td {
+  border-bottom: 0;
+}
+
+.result-table th.numeric,
+.result-table td.numeric {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.result-table th.nowrap,
+.result-table td.nowrap {
+  white-space: nowrap;
+}
+
+.result-table td :deep(.scalar) {
+  white-space: nowrap;
+}
+
+.result-table td.id-cell {
+  color: var(--fg-muted);
+}
+
+.result-table td.id-cell :deep(.scalar) {
+  color: var(--fg-muted);
 }
 
 .result-table tbody tr.selectable {
@@ -105,5 +186,9 @@ function onNavigate(payload: { kind: 'vertex' | 'edge'; id: GremlinID }): void {
 
 .result-table tbody tr.selected {
   background: var(--accent-soft);
+}
+
+.result-table tbody tr.selected td:first-child {
+  box-shadow: inset 2px 0 0 var(--accent);
 }
 </style>

@@ -12,11 +12,13 @@ relationships — without writing throwaway traversals in Gremlin Console.
   a label runs its query and loads a paged browse table for that label.
 - **Element table** — sidebar label clicks load paged browse tables with search by ID or string
   property, plus a detail pane with every property value (multi-valued SET/LIST properties show all
-  values), grouped outgoing and incoming edges, and neighbor chips.
+  values), grouped outgoing and incoming edges, and neighbor chips. Long or multiline string values
+  render as clamped previews with `Show more` / `Show less`, and as formatted blocks in the detail pane.
 - **Navigation history** — detail-pane Back/Forward through clicked elements.
 - **Graph canvas** — Cytoscape graph view seeded from the current result or browse page, with
   expand/collapse, drag/pin, three layouts, label legend, and selection synced with the table and
-  detail pane. Vertices-only query results fetch the edges among the returned vertices.
+  detail pane. Vertex names stay hidden until hover or selection, and a `Labels` toggle shows them
+  all. Vertices-only query results fetch the edges among the returned vertices.
 - **Query workspace** — landing example chips, CodeMirror Gremlin editor with autocomplete and
   return-shape hints, Run (`Cmd/Ctrl+Enter`), History, Options for timeout and `maxResults`, a
   Graph | Table toggle, Raw JSON, truncation banner, and server error text. The query bar stays

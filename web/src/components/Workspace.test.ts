@@ -33,8 +33,12 @@ vi.mock('cytoscape', () => {
     destroy: vi.fn(),
     elements: vi.fn(() => ({ unselect: vi.fn() })),
     getElementById: vi.fn(() => ({ select: vi.fn() })),
+    nodes: vi.fn(() => ({ addClass: vi.fn(), removeClass: vi.fn(), toggleClass: vi.fn() })),
+    edges: vi.fn(() => ({ removeClass: vi.fn() })),
     fit: vi.fn(),
     layout: vi.fn(() => ({ run: vi.fn() })),
+    zoom: vi.fn(() => 1),
+    center: vi.fn(),
   }))
   fn.use = vi.fn()
   return { default: fn }
