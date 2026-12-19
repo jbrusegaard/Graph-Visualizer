@@ -16,22 +16,22 @@ describe('ThemeToggle', () => {
 
     expect(button.attributes('aria-label')).toBe('Theme: system; change theme')
     expect(button.attributes('title')).toBe('Theme: system; change theme')
-    expect(button.text()).toContain('system')
+    expect(button.text()).toContain('System')
     expect(wrapper.find('svg').exists()).toBe(true)
 
     await button.trigger('click')
     expect(themePreference.value).toBe('light')
     expect(button.attributes('aria-label')).toBe('Theme: light; change theme')
-    expect(button.text()).toContain('light')
+    expect(button.text()).toContain('Light')
 
     await button.trigger('click')
     expect(themePreference.value).toBe('dark')
     expect(button.attributes('aria-label')).toBe('Theme: dark; change theme')
-    expect(button.text()).toContain('dark')
+    expect(button.text()).toContain('Dark')
 
     await button.trigger('click')
     expect(themePreference.value).toBe('system')
     expect(button.attributes('aria-label')).toBe('Theme: system; change theme')
-    expect(button.text()).toContain('system')
+    expect(button.text()).toContain('System')
   })
 })
