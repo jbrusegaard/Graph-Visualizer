@@ -1,32 +1,43 @@
 :root {
   color-scheme: light dark;
 
-  /* Cool "graph paper" palette: mist background, white panels, ink text,
-     one teal signal accent used for selection and primary actions. */
-  --bg: #eef1f4;
-  --bg-panel: #ffffff;
-  --bg-subtle: #e4e9ee;
-  --bg-inset: #f7f9fa;
-  --fg: #14181c;
-  --fg-muted: #5b6772;
-  --fg-faint: #8794a1;
-  --border: #cfd6dd;
-  --border-strong: #aeb8c2;
-  --accent: #0f766e;
-  --accent-fg: #ffffff;
-  --accent-soft: #d9f0ec;
+  /* Threadline: a warm paper reading desk with ink text and one sea-green
+     action accent. Rust is reserved for the active trace and relationship verbs. */
+  --bg: #f3eee3;
+  --bg-panel: #fbf8f1;
+  --bg-subtle: #e9e2d3;
+  --bg-inset: #f7f3ea;
+  --fg: #202a24;
+  --fg-muted: #5f6a62;
+  --fg-faint: #8a9388;
+  --border: #d7cebd;
+  --border-strong: #bdb29e;
+  --accent: #176b58;
+  --accent-fg: #fffdf7;
+  --accent-soft: #dce8de;
+  --rust: #b34824;
+  --rust-soft: #f1dfd4;
   --danger: #b42318;
-  --danger-soft: #fde8e6;
-  --warn: #a16207;
-  --focus: #0f766e;
+  --danger-soft: #f6e2da;
+  --warn: #8a5a12;
+  --focus: #176b58;
 
-  --font-sans: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
-  --font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  --paper-dot: #d5cbbb;
+  --inspector-bg: #f8f4ea;
+  --topbar-bg: #f8f4ea;
+  --overlay-bg: rgba(243, 238, 227, 0.94);
+  --shadow-sm: 0 1px 2px rgba(50, 38, 18, 0.06);
+  --shadow-md: 0 8px 22px rgba(50, 38, 18, 0.12);
+
+  --font-sans: "Avenir Next", Avenir, "Segoe UI", system-ui, sans-serif;
+  --font-mono: "SF Mono", "SFMono-Regular", ui-monospace, Menlo, Consolas, monospace;
+  --font-serif: "Iowan Old Style", "Palatino Linotype", Palatino, Georgia, serif;
   --text-xs: 11px;
   --text-sm: 12px;
   --text-md: 13px;
   --text-lg: 15px;
   --text-xl: 18px;
+  --text-2xl: 28px;
 
   --radius: 4px;
   --space-1: 4px;
@@ -35,8 +46,9 @@
   --space-4: 16px;
   --space-5: 20px;
   --space-6: 24px;
-  --topbar-h: 44px;
-  --sidebar-w: 230px;
+  --topbar-h: 50px;
+  --sidebar-w: 232px;
+  --detail-w: 316px;
 }
 
 :root[data-theme='light'] {
@@ -45,42 +57,61 @@
 
 :root[data-theme='dark'] {
   color-scheme: dark;
-  --bg: #101418;
-  --bg-panel: #171c21;
-  --bg-subtle: #1f262d;
-  --bg-inset: #131920;
-  --fg: #e4e9ee;
-  --fg-muted: #93a0ac;
-  --fg-faint: #6b7885;
-  --border: #2a323b;
-  --border-strong: #3a444f;
-  --accent: #2dd4bf;
-  --accent-fg: #06231f;
-  --accent-soft: #123a36;
-  --danger: #f97066;
-  --danger-soft: #3a1a18;
-  --warn: #fbbf24;
-  --focus: #2dd4bf;
+
+  /* Reading lamp after dark: green-black paper, parchment ink, an ember trace. */
+  --bg: #111713;
+  --bg-panel: #161e19;
+  --bg-subtle: #1d2821;
+  --bg-inset: #0d130f;
+  --fg: #e9e3d4;
+  --fg-muted: #a8a797;
+  --fg-faint: #7f887c;
+  --border: #2c3a31;
+  --border-strong: #435348;
+  --accent: #66c9aa;
+  --accent-fg: #0b1813;
+  --accent-soft: #18352b;
+  --rust: #e08a5e;
+  --rust-soft: #35241b;
+  --danger: #f18b7d;
+  --danger-soft: #381c19;
+  --warn: #e5b460;
+  --focus: #66c9aa;
+
+  --paper-dot: #2c3a31;
+  --inspector-bg: #141c17;
+  --topbar-bg: #131b16;
+  --overlay-bg: rgba(17, 23, 19, 0.94);
+  --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.35);
+  --shadow-md: 0 10px 26px rgba(0, 0, 0, 0.45);
 }
 
 @media (prefers-color-scheme: dark) {
   :root[data-theme='system'] {
     color-scheme: dark;
-    --bg: #101418;
-    --bg-panel: #171c21;
-    --bg-subtle: #1f262d;
-    --bg-inset: #131920;
-    --fg: #e4e9ee;
-    --fg-muted: #93a0ac;
-    --fg-faint: #6b7885;
-    --border: #2a323b;
-    --border-strong: #3a444f;
-    --accent: #2dd4bf;
-    --accent-fg: #06231f;
-    --accent-soft: #123a36;
-    --danger: #f97066;
-    --danger-soft: #3a1a18;
-    --warn: #fbbf24;
-    --focus: #2dd4bf;
+    --bg: #111713;
+    --bg-panel: #161e19;
+    --bg-subtle: #1d2821;
+    --bg-inset: #0d130f;
+    --fg: #e9e3d4;
+    --fg-muted: #a8a797;
+    --fg-faint: #7f887c;
+    --border: #2c3a31;
+    --border-strong: #435348;
+    --accent: #66c9aa;
+    --accent-fg: #0b1813;
+    --accent-soft: #18352b;
+    --rust: #e08a5e;
+    --rust-soft: #35241b;
+    --danger: #f18b7d;
+    --danger-soft: #381c19;
+    --warn: #e5b460;
+    --focus: #66c9aa;
+    --paper-dot: #2c3a31;
+    --inspector-bg: #141c17;
+    --topbar-bg: #131b16;
+    --overlay-bg: rgba(17, 23, 19, 0.94);
+    --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.35);
+    --shadow-md: 0 10px 26px rgba(0, 0, 0, 0.45);
   }
 }

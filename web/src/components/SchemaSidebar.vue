@@ -21,12 +21,12 @@ async function refresh() {
 </script>
 
 <template>
-  <aside class="sidebar">
+  <aside class="sidebar" aria-label="Schema">
     <div class="sidebar-head">
       <span class="sidebar-title">Schema</span>
       <button
         type="button"
-        class="btn refresh"
+        class="refresh"
         :disabled="schema.loading"
         title="Reload labels and counts"
         @click="refresh"
@@ -34,7 +34,7 @@ async function refresh() {
         {{ schema.loading ? 'Loading…' : 'Refresh' }}
       </button>
     </div>
-    <p class="caption hint pad">Click a label to run its query.</p>
+    <p class="caption hint">Click a label to run its query.</p>
     <p v-if="schema.error" class="error pad" role="alert">{{ schema.error }}</p>
     <p v-else-if="schema.loading && !schema.schema" class="hint pad">Loading schema…</p>
     <template v-else-if="schema.schema">
@@ -83,55 +83,81 @@ async function refresh() {
 .sidebar {
   width: var(--sidebar-w);
   flex: none;
-  background: var(--bg-panel);
+  background: var(--bg);
   border-right: 1px solid var(--border);
   overflow-y: auto;
-  padding-bottom: var(--space-4);
+  padding: 20px 16px 20px;
 }
 
 .sidebar-head {
   display: flex;
-  align-items: center;
+  align-items: baseline;
   justify-content: space-between;
-  padding: var(--space-2) var(--space-3);
-  border-bottom: 1px solid var(--border);
+  padding: 0 2px 8px;
 }
 
 .sidebar-title {
+  font-family: var(--font-sans);
+  font-size: 9px;
   font-weight: 600;
-  font-size: var(--text-sm);
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: var(--fg-muted);
 }
 
 .refresh {
-  padding: 2px 8px;
-  font-size: var(--text-xs);
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--accent);
+  font-family: var(--font-sans);
+  font-size: 9px;
+  font-weight: 600;
+  letter-spacing: 0.09em;
+  text-transform: uppercase;
+}
+
+.refresh:hover:not(:disabled) {
+  color: var(--rust);
+}
+
+.refresh:disabled {
+  opacity: 0.5;
+  cursor: default;
 }
 
 .pad {
-  padding: var(--space-2) var(--space-3);
+  padding: 6px 2px;
 }
 
 .caption {
-  padding-bottom: 0;
-  font-size: var(--text-xs);
+  padding: 0 2px 15px;
+  font-family: var(--font-serif);
+  font-size: 12px;
+  font-style: italic;
+  line-height: 1.4;
 }
 
 .group {
-  margin-top: var(--space-3);
+  margin-top: 18px;
+  padding-top: 13px;
+  border-top: 1px solid var(--border);
 }
 
 .group-title {
-  padding: 0 var(--space-3);
-  font-size: var(--text-xs);
+  margin: 0 0 7px;
+  padding: 0 2px;
+  font-size: 9px;
   font-weight: 600;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
   color: var(--fg-muted);
-  margin-bottom: var(--space-1);
 }
 
 .label-list {
   list-style: none;
   margin: 0;
-  padding: 0 var(--space-1);
+  padding: 0;
 }
 
 .label-row {
@@ -140,37 +166,50 @@ async function refresh() {
   align-items: center;
   justify-content: space-between;
   gap: var(--space-2);
-  padding: 4px var(--space-2);
+  padding: 6px 3px;
   border: 0;
-  border-radius: var(--radius);
+  border-bottom: 1px dotted var(--border);
+  border-radius: 0;
   background: transparent;
   cursor: pointer;
   text-align: left;
+  transition: background-color 120ms ease, color 120ms ease, padding-left 120ms ease;
+}
+
+.label-list li:last-child .label-row {
+  border-bottom: 0;
 }
 
 .label-row:hover {
-  background: var(--bg-subtle);
+  padding-left: 6px;
+  background: var(--bg-panel);
+  color: var(--fg);
 }
 
 .label-row.active {
-  background: var(--accent-soft);
-  box-shadow: inset 2px 0 0 var(--accent);
+  padding-left: 7px;
+  background: var(--bg-panel);
+  box-shadow: inset 2px 0 0 var(--rust);
+  border-radius: 0 3px 3px 0;
 }
 
 .label-name {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+  font-size: 10.5px;
+  color: var(--fg);
 }
 
 .label-count {
   color: var(--fg-muted);
+  font-size: 10px;
   font-variant-numeric: tabular-nums;
   flex: none;
 }
 
 .warnings {
-  margin: var(--space-3) var(--space-3) 0;
+  margin: var(--space-3) 2px 0;
   padding-left: var(--space-4);
   color: var(--warn);
   font-size: var(--text-xs);

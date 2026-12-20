@@ -163,7 +163,11 @@ function forward() {
 <template>
   <section class="result-area">
     <div v-if="workspace.source === null" class="landing">
-      <p class="hint">Write a Gremlin query above, or pick a label on the left.</p>
+      <div class="landing-copy">
+        <div class="eyebrow">Reading desk <span class="slash">/</span> Start here</div>
+        <h2 class="landing-title">Begin with a question.</h2>
+        <p class="hint">Write a Gremlin query above, or pick a label on the left.</p>
+      </div>
       <div class="landing-chips">
         <button
           v-for="chip in chips"
@@ -231,10 +235,15 @@ function forward() {
       </p>
 
       <div class="result-body">
-        <div class="view-body">
+        <div class="view-body" :class="{ 'graph-body': workspace.view === 'graph' }">
           <p v-if="workspace.source === 'browse' && browse.loading" class="hint">Loading…</p>
 
           <template v-else-if="workspace.view === 'graph'">
+            <div v-if="graph.nodes.length" class="graph-intro">
+              <div class="eyebrow">Graph reading <span class="slash">/</span> {{ countText }}</div>
+              <h2 class="graph-heading">The shape <em>of</em> this result</h2>
+              <p class="graph-subtitle">Select a vertex to read its properties and relationships.</p>
+            </div>
             <GraphCanvas
               v-if="graph.nodes.length"
               :nodes="graph.nodes"
@@ -350,15 +359,39 @@ function forward() {
   display: flex;
   flex-direction: column;
   gap: var(--space-2);
-  padding: var(--space-2) var(--space-4) var(--space-3);
+  padding: 10px 16px 14px 20px;
   overflow: hidden;
+}
+
+.eyebrow {
+  color: var(--fg-muted);
+  font: 600 9px/1.4 var(--font-mono);
+  letter-spacing: 0.13em;
+  text-transform: uppercase;
+}
+
+.eyebrow .slash {
+  margin: 0 5px;
+  color: var(--border-strong);
 }
 
 .landing {
   display: flex;
   flex-direction: column;
-  gap: var(--space-3);
-  padding: var(--space-4) 0;
+  gap: 18px;
+  max-width: 700px;
+  padding: 36px 4px 20px;
+}
+
+.landing-title {
+  margin: 8px 0 0;
+  font: 600 32px/1.05 var(--font-serif);
+  letter-spacing: -0.035em;
+}
+
+.landing-copy .hint {
+  margin-top: 9px;
+  font-size: 12.5px;
 }
 
 .landing-chips {
@@ -367,40 +400,75 @@ function forward() {
   gap: var(--space-2);
 }
 
+.landing-chips .btn {
+  padding: 6px 10px;
+  border-color: var(--border-strong);
+  background: var(--bg-panel);
+  font-size: 10.5px;
+}
+
+.landing-chips .btn:hover {
+  border-color: var(--fg-muted);
+  background: var(--bg-panel);
+}
+
+.running {
+  padding: 30px 4px;
+  color: var(--fg-muted);
+  font-family: var(--font-serif);
+  font-size: 24px;
+  font-style: italic;
+}
+
 .result-head {
   flex: none;
   display: flex;
   align-items: center;
   gap: var(--space-3);
   flex-wrap: wrap;
+  padding-bottom: 8px;
+  border-bottom: 1px solid var(--border);
 }
 
 .result-count {
   color: var(--fg-muted);
-  font-size: var(--text-xs);
+  font: 600 9.5px/1.4 var(--font-mono);
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
   font-variant-numeric: tabular-nums;
 }
 
 .view-toggle {
   display: inline-flex;
-  border: 1px solid var(--border);
-  border-radius: var(--radius);
-  overflow: hidden;
+  gap: 2px;
+  border: 0;
+  border-radius: 0;
+  overflow: visible;
+  margin-left: 2px;
 }
 
 .toggle {
   border: 0;
+  border-bottom: 2px solid transparent;
   background: transparent;
-  padding: 3px 9px;
-  font-size: var(--text-xs);
+  padding: 4px 9px 5px;
+  font-size: 11px;
+  font-weight: 600;
   cursor: pointer;
   color: var(--fg-muted);
+  transition: color 120ms ease, background-color 120ms ease, border-color 120ms ease;
+}
+
+.toggle:hover:not(:disabled) {
+  background: var(--bg-panel);
+  color: var(--fg);
 }
 
 .toggle.active {
-  background: var(--accent-soft);
+  background: transparent;
   color: var(--fg);
   font-weight: 600;
+  border-bottom-color: var(--rust);
 }
 
 .toggle:disabled {
@@ -409,8 +477,20 @@ function forward() {
 }
 
 .raw-toggle {
-  border: 1px solid var(--border);
-  border-radius: var(--radius);
+  border: 1px solid transparent;
+  border-radius: 3px;
+  padding: 4px 9px;
+  font-weight: 500;
+}
+
+.raw-toggle:hover:not(:disabled) {
+  border-color: var(--border);
+}
+
+.toggle.raw-toggle.active {
+  border-color: var(--fg);
+  background: var(--fg);
+  color: var(--bg-panel);
 }
 
 .spacer {
@@ -423,8 +503,13 @@ function forward() {
 
 .truncated {
   flex: none;
-  font-size: var(--text-xs);
+  font-size: 10.5px;
+  line-height: 1.45;
   color: var(--warn);
+  padding: 4px 8px;
+  border-left: 2px solid var(--rust);
+  border-radius: 0 2px 2px 0;
+  background: var(--rust-soft);
 }
 
 .result-body {
@@ -443,6 +528,35 @@ function forward() {
   overflow: auto;
 }
 
+.view-body.graph-body {
+  gap: 7px;
+  overflow: hidden;
+}
+
+.graph-intro {
+  flex: none;
+  padding: 4px 2px 0;
+}
+
+.graph-heading {
+  margin: 7px 0 0;
+  font: 600 28px/1.05 var(--font-serif);
+  letter-spacing: -0.035em;
+}
+
+.graph-heading em {
+  padding: 0 3px;
+  color: var(--rust);
+  font-size: 0.88em;
+  font-weight: 400;
+}
+
+.graph-subtitle {
+  margin: 7px 0 0;
+  color: var(--fg-muted);
+  font-size: 12px;
+}
+
 .search {
   flex: none;
   display: flex;
@@ -459,12 +573,13 @@ function forward() {
 
 .range {
   color: var(--fg-muted);
-  font-size: var(--text-xs);
+  font-size: 10px;
+  letter-spacing: 0.04em;
 }
 
 .warning {
   color: var(--warn);
-  font-size: var(--text-xs);
+  font-size: 10.5px;
 }
 
 .raw {
@@ -473,27 +588,41 @@ function forward() {
   padding: var(--space-3);
   background: var(--bg-panel);
   border: 1px solid var(--border);
-  border-radius: var(--radius);
+  border-radius: 2px;
   overflow: auto;
   white-space: pre;
 }
 
 .detail-wrap {
   flex: none;
-  width: 340px;
+  width: var(--detail-w);
   min-height: 0;
   display: flex;
   flex-direction: column;
   border-left: 1px solid var(--border);
-  background: var(--bg-panel);
+  background: var(--inspector-bg);
 }
 
 .detail-nav {
   flex: none;
   display: flex;
-  gap: var(--space-2);
-  padding: var(--space-2);
+  gap: 6px;
+  padding: 6px 14px;
   border-bottom: 1px solid var(--border);
+}
+
+.detail-nav .btn {
+  padding: 2px 7px;
+  border-color: transparent;
+  background: transparent;
+  color: var(--fg-muted);
+  font-size: 10px;
+}
+
+.detail-nav .btn:hover:not(:disabled) {
+  border-color: var(--border);
+  background: var(--bg-panel);
+  color: var(--fg);
 }
 
 .detail-wrap :deep(.detail) {

@@ -19,11 +19,13 @@
     "cytoscape": "^3.35.1",
     "cytoscape-fcose": "^2.2.0",
     "pinia": "^4.1.1",
+    "three": "^0.187.0",
     "vue": "^3.5.47"
   },
   "devDependencies": {
     "@playwright/test": "^1.66.0",
     "@types/node": "^26.6.12",
+    "@types/three": "^0.187.0",
     "@vitejs/plugin-vue": "^6.1.1",
     "@vue/test-utils": "^2.6.0",
     "jsdom": "^31.3.0",

@@ -103,13 +103,16 @@ onMounted(() => {
             backgroundColor: 'var(--bg-panel)',
             color: 'var(--fg)',
           },
+          '&.cm-focused': {
+            outline: 'none',
+          },
           '.cm-scroller': {
             maxHeight: '140px',
             overflow: 'auto',
             fontFamily: 'var(--font-mono)',
           },
           '.cm-content': {
-            padding: '6px 8px',
+            padding: '7px 10px',
             caretColor: 'var(--focus)',
           },
           '.cm-cursor, .cm-dropCursor': {
@@ -179,7 +182,16 @@ watch(
 <template>
   <section class="query-bar">
     <div class="query-row">
-      <div ref="editorHost" class="editor-host" aria-label="Gremlin script editor"></div>
+      <div class="query-wrap">
+        <div class="query-heading">
+          <span class="query-label">Query</span>
+          <span class="query-hint">⌘/Ctrl+Enter to run</span>
+        </div>
+        <div class="query-field">
+          <span class="query-prompt" aria-hidden="true">g</span>
+          <div ref="editorHost" class="editor-host" aria-label="Gremlin script editor"></div>
+        </div>
+      </div>
       <div class="query-actions">
         <div class="popover-anchor">
           <button
@@ -239,7 +251,6 @@ watch(
         <button type="button" class="btn-primary" :disabled="query.running" @click="run">
           {{ query.running ? 'Running…' : 'Run' }}
         </button>
-        <span class="hint run-hint">⌘/Ctrl+Enter</span>
       </div>
     </div>
     <p class="notice">
@@ -256,24 +267,83 @@ watch(
   z-index: 10;
   display: flex;
   flex-direction: column;
-  gap: var(--space-2);
-  padding: var(--space-3) var(--space-4) 0;
+  gap: 7px;
+  padding: 12px 20px 0;
 }
 
 .query-row {
   position: relative;
   display: flex;
-  align-items: center;
+  align-items: flex-end;
   gap: var(--space-2);
+}
+
+.query-wrap {
+  flex: 1;
+  min-width: 0;
+}
+
+.query-heading {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-3);
+  margin-bottom: 4px;
+  padding: 0 2px;
+}
+
+.query-label {
+  color: var(--fg-muted);
+  font: 600 9px/1 var(--font-sans);
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+}
+
+.query-hint {
+  color: var(--fg-faint);
+  font: 500 9px/1 var(--font-mono);
+}
+
+.query-field {
+  height: 38px;
+  display: flex;
+  align-items: stretch;
+  border: 1px solid var(--border-strong);
+  border-radius: 3px;
+  background: var(--bg-panel);
+  box-shadow: var(--shadow-sm);
+  overflow: hidden;
+  transition: border-color 120ms ease, box-shadow 120ms ease;
+}
+
+.query-field:focus-within {
+  border-color: var(--focus);
+  box-shadow: 0 0 0 2px var(--accent-soft);
+}
+
+.query-prompt {
+  display: flex;
+  align-items: flex-start;
+  flex: none;
+  padding: 9px 11px 0;
+  border-right: 1px solid var(--border);
+  color: var(--rust);
+  font: 600 11px/1 var(--font-mono);
 }
 
 .editor-host {
   flex: 1;
   min-width: 0;
-  border: 1px solid var(--border);
-  border-radius: var(--radius);
-  background: var(--bg-panel);
+  background: transparent;
   overflow: hidden;
+}
+
+.editor-host :deep(.cm-editor) {
+  background: transparent;
+}
+
+.editor-host :deep(.cm-content) {
+  font-family: var(--font-mono);
 }
 
 .query-actions {
@@ -284,9 +354,25 @@ watch(
 }
 
 /* Keep Run the same height and type scale as the History/Options buttons. */
+.query-actions .btn,
 .query-actions .btn-primary {
-  padding: 5px 14px;
+  height: 34px;
+}
+
+.query-actions .btn-primary {
+  padding: 0 15px;
   font-size: var(--text-sm);
+}
+
+.query-actions .btn {
+  padding: 0 10px;
+  border-color: transparent;
+}
+
+.query-actions .btn:hover,
+.query-actions .btn[aria-expanded='true'] {
+  border-color: var(--border);
+  background: var(--bg-panel);
 }
 
 .popover-anchor {
@@ -295,27 +381,27 @@ watch(
 
 .popover {
   position: absolute;
-  top: calc(100% + 4px);
+  top: calc(100% + 6px);
   right: 0;
   z-index: 20;
   display: flex;
   flex-direction: column;
   gap: var(--space-2);
-  padding: var(--space-2);
+  padding: 10px;
   background: var(--bg-panel);
   border: 1px solid var(--border-strong);
-  border-radius: var(--radius);
-  box-shadow: 0 8px 20px rgba(0, 0, 0, 0.18);
+  border-radius: 3px;
+  box-shadow: var(--shadow-md);
 }
 
 .history-popover {
-  width: 340px;
+  width: 360px;
   max-height: 280px;
   overflow-y: auto;
 }
 
 .options-popover {
-  width: 220px;
+  width: 230px;
 }
 
 .history-list {
@@ -331,14 +417,14 @@ watch(
   width: 100%;
   text-align: left;
   border: 1px solid transparent;
-  border-radius: var(--radius);
+  border-radius: 2px;
   background: transparent;
-  padding: 4px 6px;
+  padding: 5px 6px;
   cursor: pointer;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
-  font-size: var(--text-xs);
+  font-size: 10.5px;
 }
 
 .history-item:hover {
@@ -350,7 +436,7 @@ watch(
   display: flex;
   flex-direction: column;
   gap: 2px;
-  font-size: var(--text-xs);
+  font-size: 10.5px;
   color: var(--fg-muted);
 }
 
@@ -360,18 +446,20 @@ watch(
 }
 
 .notice {
-  font-size: var(--text-xs);
-  color: var(--fg-muted);
-  border-left: 3px solid var(--warn);
+  margin: 0;
   padding: 4px 8px;
+  font-size: 10.5px;
+  line-height: 1.45;
+  color: var(--fg-muted);
+  border-left: 2px solid var(--rust);
   background: var(--bg-inset);
-  border-radius: 0 var(--radius) var(--radius) 0;
+  border-radius: 0 2px 2px 0;
 }
 
 .console-error {
   padding: var(--space-2);
   border: 1px solid var(--danger);
-  border-radius: var(--radius);
+  border-radius: 3px;
   background: var(--danger-soft);
   white-space: pre-wrap;
   word-break: break-word;

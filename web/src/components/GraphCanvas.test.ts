@@ -15,6 +15,7 @@ vi.mock('cytoscape', () => {
       addClass: vi.fn(),
       removeClass: vi.fn(),
       toggleClass: vi.fn(),
+      forEach: vi.fn(),
     }
     const instance = {
       on: vi.fn((event: string, selector: string, cb: (evt: any) => void) => {
@@ -31,7 +32,7 @@ vi.mock('cytoscape', () => {
         renderedHeight: vi.fn(() => 32),
       })),
       nodes: vi.fn(() => nodeCollection),
-      edges: vi.fn(() => ({ removeClass: vi.fn() })),
+      edges: vi.fn(() => ({ removeClass: vi.fn(), forEach: vi.fn() })),
       fit: vi.fn(),
       layout: vi.fn(() => ({ run: vi.fn() })),
       style: vi.fn(),
@@ -46,6 +47,18 @@ vi.mock('cytoscape', () => {
 })
 
 vi.mock('cytoscape-fcose', () => ({ default: {} }))
+
+const threeGraphMock = vi.hoisted(() => ({ fit: vi.fn() }))
+
+vi.mock('./ThreeGraph.vue', () => ({
+  default: {
+    name: 'ThreeGraph',
+    props: ['nodes', 'edges', 'selectedKey', 'layout', 'showLabels'],
+    emits: ['select', 'select-edge', 'expand', 'fallback'],
+    template: '<div class="three-graph-stub" />',
+    methods: { fit: threeGraphMock.fit },
+  },
+}))
 
 const alice: Vertex = {
   id: { type: 'string', value: 'alice' },
@@ -95,6 +108,20 @@ describe('GraphCanvas', () => {
     const text = wrapper.text()
     expect(text).toContain('gvperson')
     expect(text).toContain('2 nodes')
+  })
+
+  it('reads the graph as a sentence and turns a selected vertex into its relationships', async () => {
+    const wrapper = mount(GraphCanvas, {
+      props: { nodes: [alice, bob], edges: [edge], selectedKey: null, layout: 'fcose' },
+    })
+    expect(wrapper.get('.read-strip').text()).toContain('2 vertices')
+    expect(wrapper.get('.read-strip').text()).toContain('1 edge in view.')
+
+    await wrapper.setProps({ selectedKey: 'string:alice' })
+    const strip = wrapper.get('.read-strip')
+    expect(strip.text()).toContain('Alice')
+    expect(strip.text()).toContain('Bob')
+    expect(strip.get('.read-relation').text()).toBe('— gvknows →')
   })
 
   it('shows an empty state without nodes', () => {
@@ -178,25 +205,27 @@ describe('GraphCanvas', () => {
     const edgeLabel = styles.find((style) => style.selector === 'edge.show-label')
     expect(node.style).toMatchObject({
       label: '',
-      'border-color': '#101418',
+      'border-width': 2,
+      'border-color': '#161e19',
     })
     expect(nodeLabel.style).toMatchObject({
       label: 'data(label)',
-      color: '#e4e9ee',
-      'text-background-color': '#171c21',
-      'text-border-color': '#2a323b',
+      color: '#e9e3d4',
+      'text-background-color': '#161e19',
+      'text-border-color': '#34463a',
     })
     expect(selected.style).toMatchObject({
-      'border-color': '#2dd4bf',
+      'border-color': '#e08a5e',
     })
     expect(edgeStyle.style).toMatchObject({
-      'line-color': '#6b7885',
-      'target-arrow-color': '#6b7885',
+      'line-color': '#5d7065',
+      'target-arrow-color': '#5d7065',
     })
     expect(edgeLabel.style).toMatchObject({
-      color: '#e4e9ee',
-      'text-background-color': '#171c21',
-      'line-color': '#93a0ac',
+      color: '#e9e3d4',
+      'text-background-color': '#161e19',
+      'line-color': 'data(color)',
+      'target-arrow-color': 'data(color)',
     })
 
     wrapper.unmount()
@@ -269,5 +298,128 @@ describe('GraphCanvas', () => {
     expect(label.length).toBeLessThanOrEqual(32)
     expect(label).not.toContain('\n')
     expect(label.endsWith('…')).toBe(true)
+  })
+
+  it('defaults to Cytoscape and exposes accessible renderer choices', () => {
+    mocks.created.length = 0
+    const wrapper = mount(GraphCanvas, {
+      props: { nodes: [alice, bob], edges: [edge], selectedKey: null, layout: 'fcose' },
+    })
+    const group = wrapper.get('[role="group"][aria-label="Graph renderer"]')
+    const buttons = group.findAll('button')
+    expect(buttons.map((button) => button.text())).toEqual(['Cytoscape', 'Three.js'])
+    expect(buttons[0].attributes('aria-pressed')).toBe('true')
+    expect(buttons[1].attributes('aria-pressed')).toBe('false')
+    expect(wrapper.find('.graph-canvas').exists()).toBe(true)
+    expect(wrapper.find('.three-graph-stub').exists()).toBe(false)
+    wrapper.unmount()
+  })
+
+  it('preserves graph props and Labels state when switching renderers', async () => {
+    mocks.created.length = 0
+    const wrapper = mount(GraphCanvas, {
+      props: { nodes: [alice, bob], edges: [edge], selectedKey: 'string:alice', layout: 'fcose' },
+    })
+    await wrapper.get('button[title="Show labels on every node"]').trigger('click')
+    const threeButton = wrapper.findAll('button').find((button) => button.text() === 'Three.js')!
+    await threeButton.trigger('click')
+    const three = wrapper.findComponent({ name: 'ThreeGraph' })
+    expect(three.props('nodes')).toEqual([alice, bob])
+    expect(three.props('edges')).toEqual([edge])
+    expect(three.props('selectedKey')).toBe('string:alice')
+    expect(three.props('showLabels')).toBe(true)
+
+    const cytoscapeButton = wrapper.findAll('button').find((button) => button.text() === 'Cytoscape')!
+    await cytoscapeButton.trigger('click')
+    expect(wrapper.findComponent({ name: 'CytoscapeGraph' }).props('showLabels')).toBe(true)
+    wrapper.unmount()
+  })
+
+  it('delegates Fit to the active Three.js renderer', async () => {
+    threeGraphMock.fit.mockClear()
+    const wrapper = mount(GraphCanvas, {
+      props: { nodes: [alice, bob], edges: [edge], selectedKey: null, layout: 'fcose' },
+    })
+    const threeButton = wrapper.findAll('button').find((button) => button.text() === 'Three.js')!
+    await threeButton.trigger('click')
+    const fitButton = wrapper.findAll('button').find((button) => button.text() === 'Fit')!
+    await fitButton.trigger('click')
+    expect(threeGraphMock.fit).toHaveBeenCalledTimes(1)
+    wrapper.unmount()
+  })
+
+  it('returns to Cytoscape with a status message when Three.js falls back', async () => {
+    const wrapper = mount(GraphCanvas, {
+      props: { nodes: [alice, bob], edges: [edge], selectedKey: null, layout: 'fcose' },
+    })
+    const threeButton = wrapper.findAll('button').find((button) => button.text() === 'Three.js')!
+    await threeButton.trigger('click')
+    wrapper.findComponent({ name: 'ThreeGraph' }).vm.$emit('fallback', 'WebGL unavailable')
+    await nextTick()
+    expect(wrapper.find('.graph-canvas').exists()).toBe(true)
+    expect(wrapper.text()).toContain('WebGL unavailable')
+    const cytoscapeButton = wrapper.findAll('button').find((button) => button.text() === 'Cytoscape')!
+    expect(cytoscapeButton.attributes('aria-pressed')).toBe('true')
+    wrapper.unmount()
+  })
+
+  it('clears fallback status and retries Three.js when reselected', async () => {
+    const wrapper = mount(GraphCanvas, {
+      props: { nodes: [alice, bob], edges: [edge], selectedKey: null, layout: 'fcose' },
+    })
+    const threeButton = wrapper.findAll('button').find((button) => button.text() === 'Three.js')!
+    await threeButton.trigger('click')
+    wrapper.findComponent({ name: 'ThreeGraph' }).vm.$emit('fallback', 'WebGL unavailable')
+    await nextTick()
+    expect(wrapper.text()).toContain('WebGL unavailable')
+    await threeButton.trigger('click')
+    expect(wrapper.text()).not.toContain('WebGL unavailable')
+    expect(wrapper.findComponent({ name: 'ThreeGraph' }).exists()).toBe(true)
+    wrapper.unmount()
+  })
+
+  it('keeps the 500-node warning and cap when Three.js is active', async () => {
+    const nodes = Array.from({ length: 502 }, (_, index) => ({
+      ...alice,
+      id: { type: 'string' as const, value: `n${index}` },
+    }))
+    const wrapper = mount(GraphCanvas, {
+      props: { nodes, edges: [], selectedKey: null, layout: 'fcose' },
+    })
+    const threeButton = wrapper.findAll('button').find((button) => button.text() === 'Three.js')!
+    await threeButton.trigger('click')
+    expect(wrapper.findComponent({ name: 'ThreeGraph' }).props('nodes')).toHaveLength(500)
+    expect(wrapper.text()).toContain('Showing the first 500 of 502 nodes')
+    wrapper.unmount()
+  })
+
+  it('updates element colors on theme changes without recreating the graph', async () => {
+    mocks.created.length = 0
+    mocks.instances.length = 0
+    resolvedTheme.value = 'light'
+    const wrapper = mount(GraphCanvas, {
+      props: { nodes: [alice, bob], edges: [edge], selectedKey: 'string:alice', layout: 'fcose' },
+    })
+    const instance = mocks.instances[0]
+    const node = { id: () => 'string:alice', data: vi.fn() }
+    const edgeElement = { source: () => ({ id: () => 'string:alice' }), data: vi.fn() }
+    instance.nodes.mockReturnValue({
+      toggleClass: vi.fn(),
+      forEach: (callback: (element: any) => void) => callback(node),
+    })
+    instance.edges.mockReturnValue({
+      removeClass: vi.fn(),
+      forEach: (callback: (element: any) => void) => callback(edgeElement),
+    })
+    instance.style.mockClear()
+    resolvedTheme.value = 'dark'
+    await nextTick()
+    expect(node.data).toHaveBeenCalledWith('color', '#e24d8b')
+    expect(edgeElement.data).toHaveBeenCalledWith('color', '#e24d8b')
+    expect(instance.style).toHaveBeenCalled()
+    expect(mocks.created).toHaveLength(1)
+    expect(instance.destroy).not.toHaveBeenCalled()
+    wrapper.unmount()
+    resolvedTheme.value = 'light'
   })
 })
