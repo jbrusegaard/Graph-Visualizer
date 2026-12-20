@@ -1,25 +1,30 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
-import cytoscape from 'cytoscape'
-import fcose from 'cytoscape-fcose'
+import { computed, onBeforeUnmount, ref } from 'vue'
 import type { Edge, Vertex } from '../api/types'
-import { displayName } from '../display'
 import { idKey } from '../id'
-import { labelColor } from '../colors'
-import { graphThemeColors } from '../graphTheme'
+import { displayName } from '../display'
+import {
+  graphLabel,
+  graphLabelCounts,
+  visibleGraphNodes,
+  type GraphLayout,
+} from '../graphModel'
+import CytoscapeGraph from './CytoscapeGraph.vue'
+import ThreeGraph from './ThreeGraph.vue'
 import { resolvedTheme } from '../theme'
 
-type GraphLayout = 'fcose' | 'concentric' | 'grid'
+defineOptions({ name: 'GraphCanvas' })
 
-// The canvas renders at most this many nodes regardless of who supplies them
-// (query and browse results, neighbor expansion).
-const MAX_NODES = 500
+type Renderer = 'cytoscape' | 'three'
+type RendererHandle = { fit: () => void }
+type ReadTokenKind = 'entity' | 'relation' | 'separator' | 'note'
+type ReadToken = { text: string; kind: ReadTokenKind }
 
 const props = defineProps<{
   nodes: Vertex[]
   edges: Edge[]
   selectedKey: string | null
-  layout: string
+  layout: GraphLayout
 }>()
 
 const emit = defineEmits<{
@@ -30,388 +35,146 @@ const emit = defineEmits<{
   (e: 'update:layout', layout: GraphLayout): void
 }>()
 
-let fcoseRegistered = false
-function ensureFcose() {
-  if (!fcoseRegistered) {
-    cytoscape.use(fcose as cytoscape.Ext)
-    fcoseRegistered = true
-  }
-}
-
-const container = ref<HTMLDivElement | null>(null)
-const wrap = ref<HTMLDivElement | null>(null)
-let cy: cytoscape.Core | null = null
-const nodeByKey = new Map<string, Vertex>()
+const renderer = ref<Renderer>('cytoscape')
+const rendererError = ref<string | null>(null)
 const showLabels = ref(false)
-const hoveredKey = ref<string | null>(null)
-const overlayTick = ref(0)
+const activeRenderer = ref<RendererHandle | null>(null)
+const copied = ref(false)
+let copyTimer: ReturnType<typeof setTimeout> | null = null
 
-// Fit the graph to the canvas without blowing small graphs up past a
-// comfortable reading size. Users can still zoom in further manually.
-const MAX_FIT_ZOOM = 1.25
-const MAX_LABEL_CHARS = 32
-const NODE_LABEL_FONT = 11
-
-function graphLabel(text: string): string {
-  const flat = text.replace(/\s+/g, ' ').trim()
-  if (flat.length <= MAX_LABEL_CHARS) {
-    return flat
-  }
-  return `${flat.slice(0, MAX_LABEL_CHARS - 1)}…`
-}
-
-function bumpOverlay() {
-  overlayTick.value++
-}
-
-// Hover/selected labels are rendered as a DOM pill so they stay readable at
-// any zoom level. "Labels" draws the rest on the canvas.
-const labelOverlay = computed<{
-  text: string
-  x: number
-  y: number
-  above: boolean
-  selected: boolean
-} | null>(() => {
-  overlayTick.value
-  if (!cy || !container.value) {
-    return null
-  }
-  const key = hoveredKey.value ?? props.selectedKey
-  if (!key) {
-    return null
-  }
-  const vertex = nodeByKey.get(key)
-  if (!vertex) {
-    return null
-  }
-  const node = cy.getElementById(key) as unknown as {
-    length?: number
-    renderedPosition?: () => { x: number; y: number }
-    renderedHeight?: () => number
-  }
-  if (!node || node.length === 0 || typeof node.renderedPosition !== 'function') {
-    return null
-  }
-  const pos = node.renderedPosition()
-  const zoom = cy.zoom()
-  const half =
-    (typeof node.renderedHeight === 'function' ? node.renderedHeight() : 26 * zoom) / 2
-  const hostRect = container.value.getBoundingClientRect()
-  const wrapRect = wrap.value?.getBoundingClientRect()
-  const offsetX = wrapRect ? hostRect.left - wrapRect.left : 0
-  const offsetY = wrapRect ? hostRect.top - wrapRect.top : 0
-  const height = wrap.value?.clientHeight ?? hostRect.height
-  const below = pos.y + half + 30 <= height
-  return {
-    text: graphLabel(displayName(vertex.props, vertex.id)),
-    x: offsetX + pos.x,
-    y: offsetY + (below ? pos.y + half + 6 : pos.y - half - 6),
-    above: !below,
-    selected: hoveredKey.value === null,
-  }
-})
-
-const visibleNodes = computed(() => props.nodes.slice(0, MAX_NODES))
-const clippedCount = computed(() => Math.max(0, props.nodes.length - MAX_NODES))
-
-const labelCounts = computed(() => {
-  const counts = new Map<string, number>()
-  for (const n of visibleNodes.value) {
-    counts.set(n.label, (counts.get(n.label) ?? 0) + 1)
-  }
-  return Array.from(counts.entries())
-    .sort(([a], [b]) => a.localeCompare(b))
-    .map(([label, count]) => ({ label, count, color: labelColor(label) }))
-})
-
+const visibleNodes = computed(() => visibleGraphNodes(props.nodes))
+const visibleNodeByKey = computed(
+  () => new Map(visibleNodes.value.map((node) => [idKey(node.id), node])),
+)
+const visibleEdges = computed(() =>
+  props.edges.filter(
+    (edge) =>
+      visibleNodeByKey.value.has(idKey(edge.outV)) && visibleNodeByKey.value.has(idKey(edge.inV)),
+  ),
+)
+const clippedCount = computed(() => Math.max(0, props.nodes.length - visibleNodes.value.length))
+const labelCounts = computed(() => graphLabelCounts(visibleNodes.value, resolvedTheme.value))
 const selectedVertex = computed(() => {
   if (!props.selectedKey) {
     return null
   }
-  return visibleNodes.value.find((n) => idKey(n.id) === props.selectedKey) ?? null
+  return visibleNodeByKey.value.get(props.selectedKey) ?? null
 })
 
-function layoutOptions(name: string): cytoscape.LayoutOptions {
-  if (name === 'concentric') {
-    return { name: 'concentric', animate: false, padding: 30, minNodeSpacing: 30 } as cytoscape.LayoutOptions
-  }
-  if (name === 'grid') {
-    return { name: 'grid', animate: false, padding: 30 } as cytoscape.LayoutOptions
-  }
-  return {
-    name: 'fcose',
-    animate: false,
-    randomize: false,
-    fit: true,
-    padding: 30,
-    nodeDimensionsIncludeLabels: false,
-    idealEdgeLength: 120,
-    nodeRepulsion: 16000,
-  } as unknown as cytoscape.LayoutOptions
+interface IncidentEdge {
+  direction: 'out' | 'in'
+  edge: Edge
+  other: Vertex
 }
 
-function buildElements(): cytoscape.ElementDefinition[] {
-  const elements: cytoscape.ElementDefinition[] = []
-  const nodeIds = new Set<string>()
-  for (const n of visibleNodes.value) {
-    const key = idKey(n.id)
-    nodeIds.add(key)
-    elements.push({
-      data: {
-        id: key,
-        label: graphLabel(displayName(n.props, n.id)),
-        color: labelColor(n.label),
-        kind: 'vertex',
-      },
-    })
+const incidentEdges = computed<IncidentEdge[]>(() => {
+  const vertex = selectedVertex.value
+  if (!vertex) {
+    return []
   }
-  for (const e of props.edges) {
-    const source = idKey(e.outV)
-    const target = idKey(e.inV)
-    if (!nodeIds.has(source) || !nodeIds.has(target)) {
-      continue
+  const key = idKey(vertex.id)
+  const outgoing: IncidentEdge[] = []
+  const incoming: IncidentEdge[] = []
+  for (const edge of visibleEdges.value) {
+    const outKey = idKey(edge.outV)
+    const inKey = idKey(edge.inV)
+    if (outKey === key) {
+      const other = visibleNodeByKey.value.get(inKey)
+      if (other) {
+        outgoing.push({ direction: 'out', edge, other })
+      }
+    } else if (inKey === key) {
+      const other = visibleNodeByKey.value.get(outKey)
+      if (other) {
+        incoming.push({ direction: 'in', edge, other })
+      }
     }
-    elements.push({
-      data: {
-        id: `edge:${idKey(e.id)}`,
-        source,
-        target,
-        label: graphLabel(e.label),
-      },
-    })
   }
-  return elements
+  return [...outgoing, ...incoming]
+})
+
+function plural(count: number, singular: string, pluralForm = `${singular}s`): string {
+  return `${count} ${count === 1 ? singular : pluralForm}`
 }
 
-function buildStyles(): cytoscape.StylesheetJson {
-  const colors = graphThemeColors(resolvedTheme.value)
-  const nodeLabelStyle = {
-    label: 'data(label)',
-    'font-size': NODE_LABEL_FONT,
-    'font-family': 'ui-monospace, monospace',
-    color: colors.foreground,
-    'text-valign': 'bottom',
-    'text-halign': 'center',
-    'text-margin-y': 5,
-    'text-max-width': 132,
-    'text-wrap': 'ellipsis',
-    'text-background-color': colors.labelBackground,
-    'text-background-opacity': 0.96,
-    'text-background-padding': '3px',
-    'text-background-shape': 'roundrectangle',
-    'text-border-color': colors.labelBorder,
-    'text-border-width': 1,
-    'text-border-opacity': 1,
-  }
-  const edgeLabelStyle = {
-    label: 'data(label)',
-    'font-size': 11,
-    'font-family': 'ui-monospace, monospace',
-    color: colors.foreground,
-    'text-max-width': 120,
-    'text-wrap': 'ellipsis',
-    'text-background-color': colors.labelBackground,
-    'text-background-opacity': 0.96,
-    'text-background-padding': '2px',
-    'text-background-shape': 'roundrectangle',
-    'text-border-color': colors.labelBorder,
-    'text-border-width': 1,
-    'text-border-opacity': 1,
-  }
-  return [
-    {
-      selector: 'node',
-      style: {
-        'background-color': 'data(color)',
-        label: '',
-        width: 26,
-        height: 26,
-        'border-width': 1,
-        'border-color': colors.outline,
-      },
-    },
-    {
-      selector: 'node.show-label',
-      style: nodeLabelStyle,
-    },
-    {
-      selector: 'node.hover',
-      style: {
-        'border-width': 2,
-        'border-color': colors.selected,
-      },
-    },
-    {
-      selector: 'node:selected',
-      style: {
-        'border-width': 3,
-        'border-color': colors.selected,
-      },
-    },
-    {
-      selector: 'edge',
-      style: {
-        width: 1.25,
-        'line-color': colors.edge,
-        'target-arrow-color': colors.edge,
-        'target-arrow-shape': 'triangle',
-        'curve-style': 'bezier',
-        'arrow-scale': 0.75,
-      },
-    },
-    {
-      selector: 'edge.show-label',
-      style: {
-        ...edgeLabelStyle,
-        width: 2,
-        'line-color': colors.edgeHover,
-        'target-arrow-color': colors.edgeHover,
-      },
-    },
-  ] as unknown as cytoscape.StylesheetJson
+function readName(vertex: Vertex): string {
+  return graphLabel(displayName(vertex.props, vertex.id))
 }
 
-function applySelection() {
-  if (!cy) {
+const readTokens = computed<ReadToken[]>(() => {
+  const vertex = selectedVertex.value
+  if (!vertex) {
+    return [
+      { text: plural(visibleNodes.value.length, 'vertex', 'vertices'), kind: 'entity' },
+      { text: '·', kind: 'separator' },
+      { text: `${plural(visibleEdges.value.length, 'edge')} in view.`, kind: 'note' },
+    ]
+  }
+
+  const selectedName = readName(vertex)
+  if (!incidentEdges.value.length) {
+    return [
+      { text: selectedName, kind: 'entity' },
+      { text: 'has no visible edges in this view.', kind: 'note' },
+    ]
+  }
+
+  const tokens: ReadToken[] = []
+  for (const [index, item] of incidentEdges.value.slice(0, 2).entries()) {
+    if (index > 0) {
+      tokens.push({ text: '·', kind: 'separator' })
+    }
+    const otherName = readName(item.other)
+    const from = item.direction === 'out' ? selectedName : otherName
+    const to = item.direction === 'out' ? otherName : selectedName
+    tokens.push({ text: from, kind: 'entity' })
+    tokens.push({ text: `— ${graphLabel(item.edge.label)} →`, kind: 'relation' })
+    tokens.push({ text: to, kind: 'entity' })
+  }
+  const hidden = incidentEdges.value.length - 2
+  if (hidden > 0) {
+    tokens.push({ text: `+${hidden} more`, kind: 'note' })
+  }
+  return tokens
+})
+
+const copiedText = computed(() => readTokens.value.map((token) => token.text).join(' '))
+
+async function copySummary() {
+  if (!navigator.clipboard?.writeText) {
     return
   }
-  cy.elements().unselect()
-  if (props.selectedKey) {
-    cy.getElementById(props.selectedKey).select()
+  try {
+    await navigator.clipboard.writeText(copiedText.value)
+    copied.value = true
+    if (copyTimer) {
+      clearTimeout(copyTimer)
+    }
+    copyTimer = setTimeout(() => {
+      copied.value = false
+      copyTimer = null
+    }, 1600)
+  } catch {
+    copied.value = false
   }
 }
 
-function clampFitZoom() {
-  if (!cy) {
-    return
-  }
-  if (cy.zoom() > MAX_FIT_ZOOM) {
-    cy.zoom(MAX_FIT_ZOOM)
-    cy.center()
-  }
+function setRenderer(next: Renderer) {
+  rendererError.value = null
+  renderer.value = next
 }
 
-// "Labels" draws labels on the canvas, except for the hovered/selected node,
-// which keeps the crisp DOM label overlay.
-function syncShowLabels() {
-  if (!cy) {
-    return
-  }
-  cy.nodes().toggleClass('show-label', showLabels.value)
-  if (!showLabels.value) {
-    return
-  }
-  for (const key of [props.selectedKey, hoveredKey.value]) {
-    if (key) {
-      cy.getElementById(key).removeClass('show-label')
-    }
-  }
+function handleFallback(message: string) {
+  rendererError.value = message
+  renderer.value = 'cytoscape'
 }
 
-function createCy() {
-  const el = container.value
-  if (!el) {
-    return
-  }
-  if (!visibleNodes.value.length) {
-    cy?.destroy()
-    cy = null
-    return
-  }
-  ensureFcose()
-  cy?.destroy()
-  hoveredKey.value = null
-  nodeByKey.clear()
-  const edgeByKey = new Map<string, Edge>()
-  for (const n of visibleNodes.value) {
-    nodeByKey.set(idKey(n.id), n)
-  }
-  for (const e of props.edges) {
-    edgeByKey.set(`edge:${idKey(e.id)}`, e)
-  }
-  cy = cytoscape({
-    container: el,
-    elements: buildElements(),
-    style: buildStyles(),
-    layout: layoutOptions(props.layout),
-  })
-  // Debug handle for e2e tests: the rendered graph instance lives on the canvas host.
-  ;(el as unknown as { __cy?: cytoscape.Core }).__cy = cy
-  clampFitZoom()
-  cy.on('tap', 'node', (evt) => {
-    const v = nodeByKey.get(evt.target.id())
-    if (v) {
-      emit('select', v)
-    }
-  })
-  cy.on('dbltap', 'node', (evt) => {
-    const v = nodeByKey.get(evt.target.id())
-    if (v) {
-      emit('expand', v)
-    }
-  })
-  cy.on('tap', 'edge', (evt) => {
-    const e = edgeByKey.get(evt.target.id())
-    if (e) {
-      emit('select-edge', e)
-    }
-  })
-  cy.on('mouseover', 'node', (evt) => {
-    hoveredKey.value = evt.target.id()
-    evt.target.addClass('hover')
-    if (showLabels.value) {
-      evt.target.removeClass('show-label')
-    }
-    el.style.cursor = 'pointer'
-    bumpOverlay()
-  })
-  cy.on('mouseout', 'node', (evt) => {
-    if (hoveredKey.value === evt.target.id()) {
-      hoveredKey.value = null
-    }
-    evt.target.removeClass('hover')
-    if (showLabels.value && evt.target.id() !== props.selectedKey) {
-      evt.target.addClass('show-label')
-    }
-    el.style.cursor = ''
-    bumpOverlay()
-  })
-  cy.on('mouseover', 'edge', (evt) => {
-    evt.target.addClass('show-label')
-    el.style.cursor = 'pointer'
-  })
-  cy.on('mouseout', 'edge', (evt) => {
-    evt.target.removeClass('show-label')
-    el.style.cursor = ''
-  })
-  cy.on('viewport', bumpOverlay)
-  cy.on('position', 'node', bumpOverlay)
-  applySelection()
-  syncShowLabels()
-  bumpOverlay()
+function fit() {
+  activeRenderer.value?.fit()
 }
 
 function toggleLabels() {
   showLabels.value = !showLabels.value
-  syncShowLabels()
-  bumpOverlay()
-}
-
-function handleCanvasLeave() {
-  hoveredKey.value = null
-  cy?.nodes().removeClass('hover')
-  cy?.edges().removeClass('show-label')
-  syncShowLabels()
-  if (container.value) {
-    container.value.style.cursor = ''
-  }
-  bumpOverlay()
-}
-
-function fit() {
-  cy?.fit(undefined, 30)
-  clampFitZoom()
 }
 
 function changeLayout(event: Event) {
@@ -430,71 +193,44 @@ function collapseSelected() {
   }
 }
 
-watch(
-  () => [props.nodes, props.edges],
-  () => createCy(),
-)
-watch(
-  () => props.selectedKey,
-  () => {
-    applySelection()
-    syncShowLabels()
-    bumpOverlay()
-  },
-)
-watch(resolvedTheme, () => {
-  cy?.style(buildStyles())
-})
-watch(
-  () => props.layout,
-  (name) => {
-    if (cy) {
-      cy.layout(layoutOptions(name)).run()
-      clampFitZoom()
-      bumpOverlay()
-    }
-  },
-)
-let resizeObserver: ResizeObserver | null = null
-onMounted(() => {
-  createCy()
-  container.value?.addEventListener('mouseleave', handleCanvasLeave)
-  if (typeof ResizeObserver !== 'undefined' && wrap.value) {
-    resizeObserver = new ResizeObserver(() => {
-      if (!cy) {
-        return
-      }
-      cy.resize()
-      cy.fit(undefined, 30)
-      clampFitZoom()
-      bumpOverlay()
-    })
-    resizeObserver.observe(wrap.value)
-  }
-})
 onBeforeUnmount(() => {
-  container.value?.removeEventListener('mouseleave', handleCanvasLeave)
-  resizeObserver?.disconnect()
-  resizeObserver = null
-  cy?.destroy()
-  cy = null
+  if (copyTimer) {
+    clearTimeout(copyTimer)
+  }
 })
 </script>
 
 <template>
   <div class="graph">
     <div class="graph-toolbar">
-      <button type="button" class="btn" @click="fit">Fit</button>
+      <div class="renderer-switch" role="group" aria-label="Graph renderer">
+        <button
+          type="button"
+          class="btn toggle-btn"
+          :class="{ active: renderer === 'cytoscape' }"
+          :aria-pressed="renderer === 'cytoscape'"
+          @click="setRenderer('cytoscape')"
+        >Cytoscape</button>
+        <button
+          type="button"
+          class="btn toggle-btn"
+          :class="{ active: renderer === 'three' }"
+          :aria-pressed="renderer === 'three'"
+          @click="setRenderer('three')"
+        >Three.js</button>
+      </div>
+      <span class="tool-rule" aria-hidden="true"></span>
+      <button type="button" class="btn graph-tool" @click="fit">Fit</button>
       <select class="layout-select" :value="layout" aria-label="Layout" @change="changeLayout">
         <option value="fcose">Force</option>
         <option value="concentric">Concentric</option>
         <option value="grid">Grid</option>
       </select>
-      <button type="button" class="btn" :disabled="!selectedVertex" @click="expandSelected">Expand</button>
-      <button type="button" class="btn" :disabled="!selectedVertex" @click="collapseSelected">Collapse</button>
+      <button type="button" class="btn graph-tool" :disabled="!selectedVertex" @click="expandSelected">Expand</button>
+      <button type="button" class="btn graph-tool" :disabled="!selectedVertex" @click="collapseSelected">Collapse</button>
       <button
         type="button"
-        class="btn toggle-btn"
+        class="btn toggle-btn graph-tool"
         :class="{ active: showLabels }"
         :aria-pressed="showLabels"
         title="Show labels on every node"
@@ -512,20 +248,51 @@ onBeforeUnmount(() => {
         <span class="node-total mono">{{ visibleNodes.length }} nodes</span>
       </span>
     </div>
+    <p v-if="rendererError" class="graph-warning" role="status">{{ rendererError }}</p>
     <p v-if="clippedCount > 0" class="graph-warning" role="status">
-      Showing the first {{ MAX_NODES }} of {{ nodes.length }} nodes.
+      Showing the first {{ visibleNodes.length }} of {{ nodes.length }} nodes.
     </p>
     <p v-if="!nodes.length" class="hint graph-empty">No vertices or edges to plot.</p>
-    <div v-show="nodes.length" ref="wrap" class="graph-canvas-wrap">
-      <div ref="container" class="graph-canvas"></div>
-      <div
-        v-if="labelOverlay"
-        class="graph-label"
-        :class="{ above: labelOverlay.above, selected: labelOverlay.selected }"
-        :style="{ left: labelOverlay.x + 'px', top: labelOverlay.y + 'px' }"
-      >
-        {{ labelOverlay.text }}
+    <CytoscapeGraph
+      v-if="renderer === 'cytoscape' && visibleNodes.length"
+      ref="activeRenderer"
+      :nodes="visibleNodes"
+      :edges="edges"
+      :selected-key="selectedKey"
+      :layout="layout"
+      :show-labels="showLabels"
+      @select="emit('select', $event)"
+      @select-edge="emit('select-edge', $event)"
+      @expand="emit('expand', $event)"
+    />
+    <ThreeGraph
+      v-else-if="renderer === 'three' && visibleNodes.length"
+      ref="activeRenderer"
+      :nodes="visibleNodes"
+      :edges="edges"
+      :selected-key="selectedKey"
+      :layout="layout"
+      :show-labels="showLabels"
+      @select="emit('select', $event)"
+      @select-edge="emit('select-edge', $event)"
+      @expand="emit('expand', $event)"
+      @fallback="handleFallback"
+    />
+    <div v-if="visibleNodes.length" class="read-strip" aria-label="Graph summary">
+      <span class="ledger-kicker">Read as</span>
+      <div class="sentence" aria-live="polite">
+        <span
+          v-for="(token, index) in readTokens"
+          :key="index"
+          :class="'read-' + token.kind"
+        >{{ token.text }}</span>
       </div>
+      <button
+        type="button"
+        class="copy-btn"
+        :aria-label="copied ? 'Graph summary copied' : 'Copy graph summary'"
+        @click="copySummary"
+      >{{ copied ? 'Copied' : 'Copy' }}</button>
     </div>
   </div>
 </template>
@@ -533,32 +300,109 @@ onBeforeUnmount(() => {
 <style scoped>
 .graph {
   flex: 1;
+  min-width: 0;
   min-height: 0;
   display: flex;
   flex-direction: column;
-  gap: var(--space-2);
+  gap: 8px;
 }
 
 .graph-toolbar {
   display: flex;
   align-items: center;
-  gap: var(--space-2);
+  gap: 5px;
   flex-wrap: wrap;
+  row-gap: 6px;
+  flex: none;
+}
+
+.renderer-switch {
+  display: inline-flex;
+  gap: 2px;
+  padding: 2px;
+  border: 1px solid var(--border);
+  border-radius: 3px;
+  background: var(--bg-inset);
+}
+
+.renderer-switch .btn {
+  height: 24px;
+  padding: 0 7px;
+  border-color: transparent;
+  border-radius: 2px;
+  background: transparent;
+  color: var(--fg-muted);
+  font-size: 10.5px;
+  font-weight: 600;
+}
+
+.renderer-switch .btn:hover {
+  border-color: var(--border);
+  background: var(--bg-panel);
+  color: var(--fg);
+}
+
+.renderer-switch .btn.active,
+.graph-toolbar .toggle-btn.active {
+  border-color: var(--fg);
+  background: var(--fg);
+  color: var(--bg-panel);
+}
+
+.tool-rule {
+  width: 1px;
+  height: 18px;
+  margin: 0 2px;
+  background: var(--border);
+  flex: none;
+}
+
+.graph-tool {
+  height: 28px;
+  padding: 0 8px;
+  border-color: transparent;
+  background: transparent;
+  color: var(--fg-muted);
+  font-size: 10.5px;
+  font-weight: 600;
+}
+
+.graph-tool:hover:not(:disabled) {
+  border-color: var(--border);
+  background: var(--bg-panel);
+  color: var(--fg);
+}
+
+.graph-toolbar .graph-tool.toggle-btn {
+  height: 28px;
+}
+
+.graph-toolbar .graph-tool.toggle-btn:not(.active) {
+  background: transparent;
+  color: var(--fg-muted);
 }
 
 .layout-select {
-  border: 1px solid var(--border-strong);
-  border-radius: var(--radius);
-  background: var(--bg-panel);
-  height: 29px;
-  padding: 0 6px;
-  font-size: var(--text-sm);
+  height: 28px;
+  padding: 0 5px;
+  border: 1px solid transparent;
+  border-radius: 3px;
+  background: transparent;
+  color: var(--fg-muted);
+  font-family: var(--font-mono);
+  font-size: 10px;
+  cursor: pointer;
 }
 
-.toggle-btn.active {
-  background: var(--accent-soft);
-  border-color: var(--accent);
+.layout-select:hover {
+  border-color: var(--border);
+  background: var(--bg-panel);
   color: var(--fg);
+}
+
+.layout-select:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 1px;
 }
 
 .spacer {
@@ -568,9 +412,10 @@ onBeforeUnmount(() => {
 .legend {
   display: inline-flex;
   align-items: center;
-  gap: var(--space-3);
+  gap: 9px;
   flex-wrap: wrap;
-  font-size: var(--text-xs);
+  margin-left: auto;
+  font-size: 9.5px;
   color: var(--fg-muted);
 }
 
@@ -581,72 +426,105 @@ onBeforeUnmount(() => {
 }
 
 .legend-dot {
-  width: 9px;
-  height: 9px;
+  width: 7px;
+  height: 7px;
   border-radius: 50%;
 }
 
 .legend-count,
 .node-total {
   color: var(--fg-faint);
+  font-size: 9px;
+}
+
+.node-total {
+  padding-left: 8px;
+  border-left: 1px solid var(--border);
+  letter-spacing: 0.03em;
 }
 
 .graph-empty {
+  margin: 0;
   padding: var(--space-5);
   border: 1px dashed var(--border);
-  border-radius: var(--radius);
+  border-radius: 2px;
   background: var(--bg-panel);
+  font-family: var(--font-serif);
+  font-style: italic;
 }
 
 .graph-warning {
+  margin: 0;
   color: var(--warn);
-  font-size: var(--text-xs);
+  font-size: 10.5px;
 }
 
-.graph-canvas-wrap {
-  position: relative;
-  flex: 1;
-  min-height: 360px;
+.read-strip {
+  flex: none;
   display: flex;
+  align-items: baseline;
+  gap: 12px;
+  min-height: 34px;
+  padding: 10px 2px 0;
+  border-top: 1px solid var(--border);
 }
 
-.graph-canvas {
+.ledger-kicker {
+  flex: none;
+  color: var(--fg-muted);
+  font: 600 8.5px/1.35 var(--font-mono);
+  letter-spacing: 0.15em;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+.sentence {
   flex: 1;
   min-width: 0;
-  min-height: 0;
-  border: 1px solid var(--border);
-  border-radius: var(--radius);
-  background:
-    radial-gradient(circle, var(--border) 1px, transparent 1px) 0 0 / 18px 18px,
-    var(--bg-panel);
-  overflow: hidden;
-}
-
-.graph-label {
-  position: absolute;
-  z-index: 2;
-  transform: translate(-50%, 0);
-  max-width: 200px;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  padding: 2px 6px;
-  border: 1px solid var(--border);
-  border-radius: var(--radius);
-  background: var(--bg-panel);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 5px;
   color: var(--fg);
-  font-family: var(--font-mono);
-  font-size: var(--text-sm);
-  line-height: 1.35;
-  pointer-events: none;
-  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.12);
+  font: 400 18px/1.3 var(--font-serif);
+  letter-spacing: -0.015em;
 }
 
-.graph-label.above {
-  transform: translate(-50%, -100%);
+.read-entity {
+  font-family: var(--font-serif);
 }
 
-.graph-label.selected {
-  border-color: var(--accent);
+.read-relation {
+  color: var(--rust);
+  font: 600 9.5px/1.35 var(--font-sans);
+  letter-spacing: 0.11em;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+.read-separator {
+  color: var(--fg-faint);
+  font-family: var(--font-serif);
+}
+
+.read-note {
+  color: var(--fg-muted);
+  font: italic 11px/1.4 var(--font-serif);
+}
+
+.copy-btn {
+  flex: none;
+  border: 0;
+  background: none;
+  padding: 2px 1px;
+  color: var(--accent);
+  font: 600 10.5px/1.4 var(--font-sans);
+  white-space: nowrap;
+}
+
+.copy-btn:hover {
+  color: var(--rust);
+  text-decoration: underline;
+  text-underline-offset: 3px;
 }
 </style>

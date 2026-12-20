@@ -9,6 +9,11 @@ body,
   margin: 0;
 }
 
+html {
+  scrollbar-color: var(--border-strong) transparent;
+  scrollbar-width: thin;
+}
+
 body {
   background: var(--bg);
   color: var(--fg);
@@ -16,6 +21,12 @@ body {
   font-size: var(--text-md);
   line-height: 1.45;
   -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+}
+
+::selection {
+  background: var(--accent-soft);
+  color: var(--fg);
 }
 
 code,
@@ -46,48 +57,65 @@ textarea {
   color: inherit;
 }
 
+button {
+  cursor: pointer;
+}
+
 :focus-visible {
   outline: 2px solid var(--focus);
-  outline-offset: 1px;
+  outline-offset: 2px;
 }
 
 .btn {
   display: inline-flex;
   align-items: center;
+  justify-content: center;
   gap: var(--space-1);
   padding: 5px 10px;
   border: 1px solid var(--border-strong);
-  border-radius: var(--radius);
-  background: var(--bg-panel);
+  border-radius: 3px;
+  background: transparent;
   color: var(--fg);
   cursor: pointer;
   font-size: var(--text-sm);
+  line-height: 1.25;
+  transition: background-color 120ms ease, border-color 120ms ease, color 120ms ease;
 }
 
 .btn:hover {
   border-color: var(--fg-muted);
+  background: var(--bg-panel);
 }
 
 .btn:disabled {
-  opacity: 0.5;
+  opacity: 0.45;
   cursor: not-allowed;
 }
 
 .btn:disabled:hover {
   border-color: var(--border-strong);
+  background: transparent;
 }
 
 .btn-primary {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  padding: 7px 14px;
-  border: 1px solid transparent;
-  border-radius: var(--radius);
+  padding: 6px 14px;
+  border: 1px solid var(--accent);
+  border-radius: 3px;
   background: var(--accent);
   color: var(--accent-fg);
+  font-size: var(--text-sm);
   font-weight: 600;
+  line-height: 1.25;
   cursor: pointer;
+  transition: background-color 120ms ease, border-color 120ms ease;
+}
+
+.btn-primary:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--accent) 86%, var(--fg));
+  border-color: color-mix(in srgb, var(--accent) 86%, var(--fg));
 }
 
 .btn-primary:disabled {
@@ -98,9 +126,10 @@ textarea {
 .input {
   width: 100%;
   padding: 6px 8px;
-  border: 1px solid var(--border);
-  border-radius: var(--radius);
+  border: 1px solid var(--border-strong);
+  border-radius: 3px;
   background: var(--bg-panel);
+  color: var(--fg);
   font-size: var(--text-md);
 }
 
@@ -118,4 +147,15 @@ textarea {
 .hint {
   color: var(--fg-muted);
   font-size: var(--text-sm);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    scroll-behavior: auto !important;
+    transition-duration: 0.01ms !important;
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+  }
 }

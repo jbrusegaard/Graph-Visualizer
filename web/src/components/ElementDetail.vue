@@ -32,26 +32,40 @@ function groupEdges(edges: EdgeWithNeighbor[]): { label: string; edges: EdgeWith
       Select an element to see its properties and relationships.
     </p>
     <template v-else-if="vertex">
+      <div class="detail-eyebrow">Selected vertex <span class="sep">/</span> {{ vertex.vertex.label }}</div>
       <header class="detail-head">
-        <span class="detail-label">{{ vertex.vertex.label }}</span>
-        <span class="detail-id mono">{{ vertex.vertex.id.value }}</span>
+        <h2 class="detail-name">{{ displayName(vertex.vertex.props, vertex.vertex.id) }}</h2>
+        <span class="detail-type">{{ vertex.vertex.label }}</span>
       </header>
+      <p class="detail-note">
+        vertex id <span class="detail-id mono">{{ vertex.vertex.id.value }}</span>
+        <span class="note-dot">·</span>in {{ vertex.inEdges.length }}
+        <span class="note-dot">·</span>out {{ vertex.outEdges.length }}
+      </p>
+
       <section class="detail-section">
-        <h3>Properties</h3>
+        <div class="section-head">
+          <span>Properties</span>
+          <span class="count">{{ Object.keys(vertex.vertex.props).length }}</span>
+        </div>
         <p v-if="!Object.keys(vertex.vertex.props).length" class="hint">No properties</p>
         <dl v-else class="props">
-          <template v-for="(vals, key) in vertex.vertex.props" :key="key">
+          <div v-for="(vals, key) in vertex.vertex.props" :key="key" class="prop-row">
             <dt class="mono">{{ key }}</dt>
             <dd>
               <span v-for="(v, i) in vals" :key="i" class="prop-value">
                 <ValueView :value="v" @navigate="(p) => emit('navigate', p)" />
               </span>
             </dd>
-          </template>
+          </div>
         </dl>
       </section>
+
       <section class="detail-section">
-        <h3>Outgoing edges</h3>
+        <div class="section-head">
+          <span>Outgoing edges</span>
+          <span class="count">{{ vertex.outEdges.length }}</span>
+        </div>
         <p v-if="!vertex.outEdges.length" class="hint">None</p>
         <div v-for="group in groupEdges(vertex.outEdges)" :key="'out-' + group.label" class="edge-group">
           <div class="edge-group-label mono">{{ group.label }}</div>
@@ -76,8 +90,12 @@ function groupEdges(edges: EdgeWithNeighbor[]): { label: string; edges: EdgeWith
           </ul>
         </div>
       </section>
+
       <section class="detail-section">
-        <h3>Incoming edges</h3>
+        <div class="section-head">
+          <span>Incoming edges</span>
+          <span class="count">{{ vertex.inEdges.length }}</span>
+        </div>
         <p v-if="!vertex.inEdges.length" class="hint">None</p>
         <div v-for="group in groupEdges(vertex.inEdges)" :key="'in-' + group.label" class="edge-group">
           <div class="edge-group-label mono">{{ group.label }}</div>
@@ -104,79 +122,142 @@ function groupEdges(edges: EdgeWithNeighbor[]): { label: string; edges: EdgeWith
       </section>
     </template>
     <template v-else-if="edge">
+      <div class="detail-eyebrow">Selected edge <span class="sep">/</span> {{ edge.edge.label }}</div>
       <header class="detail-head">
-        <span class="detail-label">{{ edge.edge.label }}</span>
-        <span class="detail-id mono">{{ edge.edge.id.value }}</span>
+        <h2 class="detail-name">{{ edge.edge.label }}</h2>
+        <span class="detail-type">edge</span>
       </header>
+      <p class="detail-note">
+        edge id <span class="detail-id mono">{{ edge.edge.id.value }}</span>
+      </p>
       <section class="detail-section">
-        <h3>Properties</h3>
+        <div class="section-head">
+          <span>Properties</span>
+          <span class="count">{{ Object.keys(edge.edge.props || {}).length }}</span>
+        </div>
         <p v-if="!edge.edge.props || !Object.keys(edge.edge.props).length" class="hint">No properties</p>
         <dl v-else class="props">
-          <template v-for="(vals, key) in edge.edge.props" :key="key">
+          <div v-for="(vals, key) in edge.edge.props" :key="key" class="prop-row">
             <dt class="mono">{{ key }}</dt>
             <dd>
               <span v-for="(v, i) in vals" :key="i" class="prop-value">
                 <ValueView :value="v" @navigate="(p) => emit('navigate', p)" />
               </span>
             </dd>
-          </template>
+          </div>
         </dl>
       </section>
       <section class="detail-section">
-        <h3>Endpoints</h3>
+        <div class="section-head">
+          <span>Endpoints</span>
+          <span class="count">2</span>
+        </div>
         <dl class="props">
-          <dt>out</dt>
-          <dd>
-            <button
-              type="button"
-              class="chip chip-vertex mono"
-              @click="emit('navigate', { kind: 'vertex', id: edge.outV.id })"
-            >
-              {{ displayName(edge.outV.props, edge.outV.id) }}
-            </button>
-          </dd>
-          <dt>in</dt>
-          <dd>
-            <button
-              type="button"
-              class="chip chip-vertex mono"
-              @click="emit('navigate', { kind: 'vertex', id: edge.inV.id })"
-            >
-              {{ displayName(edge.inV.props, edge.inV.id) }}
-            </button>
-          </dd>
+          <div class="prop-row">
+            <dt class="mono">out</dt>
+            <dd>
+              <button
+                type="button"
+                class="chip chip-vertex mono"
+                @click="emit('navigate', { kind: 'vertex', id: edge.outV.id })"
+              >
+                {{ displayName(edge.outV.props, edge.outV.id) }}
+              </button>
+            </dd>
+          </div>
+          <div class="prop-row">
+            <dt class="mono">in</dt>
+            <dd>
+              <button
+                type="button"
+                class="chip chip-vertex mono"
+                @click="emit('navigate', { kind: 'vertex', id: edge.inV.id })"
+              >
+                {{ displayName(edge.inV.props, edge.inV.id) }}
+              </button>
+            </dd>
+          </div>
         </dl>
       </section>
     </template>
+    <p v-if="detail && !loading" class="detail-safety">
+      <b>Browse is read-only.</b> The query editor can mutate this graph immediately.
+    </p>
   </aside>
 </template>
 
 <style scoped>
 .detail {
-  width: 340px;
+  width: var(--detail-w);
   flex: none;
   border-left: 1px solid var(--border);
-  background: var(--bg-panel);
-  padding: var(--space-3);
+  background: var(--inspector-bg);
+  padding: 14px 18px 12px;
   overflow-y: auto;
 }
 
-.detail.empty {
-  padding: var(--space-4);
+.detail .hint {
+  font-family: var(--font-serif);
+  font-size: 13px;
+  font-style: italic;
+  line-height: 1.5;
+}
+
+.detail .empty {
+  padding: 6px 0;
+}
+
+.detail-eyebrow {
+  color: var(--fg-muted);
+  font: 600 8.5px/1.4 var(--font-mono);
+  letter-spacing: 0.13em;
+  text-transform: uppercase;
+}
+
+.detail-eyebrow .sep {
+  margin: 0 4px;
+  color: var(--border-strong);
 }
 
 .detail-head {
   display: flex;
   align-items: baseline;
-  gap: var(--space-2);
-  padding-bottom: var(--space-2);
+  flex-wrap: wrap;
+  gap: 7px 10px;
+  margin-top: 4px;
+  padding-bottom: 7px;
   border-bottom: 1px solid var(--border);
-  margin-bottom: var(--space-3);
 }
 
-.detail-label {
-  font-weight: 600;
-  font-size: var(--text-md);
+.detail-name {
+  margin: 0;
+  color: var(--fg);
+  font: 600 28px/1.08 var(--font-serif);
+  letter-spacing: -0.035em;
+  overflow-wrap: anywhere;
+}
+
+.detail-type {
+  display: inline-block;
+  padding: 3px 7px 2px;
+  border: 1px solid var(--accent);
+  border-radius: 10px;
+  color: var(--accent);
+  font: 600 8px/1.2 var(--font-mono);
+  letter-spacing: 0.09em;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+.detail-note {
+  margin: 5px 0 0;
+  color: var(--fg-muted);
+  font: 500 10px/1.5 var(--font-mono);
+}
+
+.detail-note .note-dot {
+  margin: 0 6px;
+  color: var(--border-strong);
 }
 
 .detail-id {
@@ -184,26 +265,56 @@ function groupEdges(edges: EdgeWithNeighbor[]): { label: string; edges: EdgeWith
 }
 
 .detail-section {
-  margin-bottom: var(--space-4);
+  margin-top: 15px;
 }
 
-.detail-section h3 {
-  font-size: var(--text-xs);
-  font-weight: 600;
+.section-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 3px;
+  padding-bottom: 4px;
+  border-bottom: 1px solid var(--border);
   color: var(--fg-muted);
-  margin-bottom: var(--space-1);
+  font: 600 8.5px/1.2 var(--font-mono);
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+}
+
+.section-head .count {
+  color: var(--fg-faint);
+  letter-spacing: 0.04em;
+}
+
+.detail-section > .hint {
+  margin-top: 6px;
+  font-family: var(--font-sans);
+  font-size: 11px;
+  font-style: normal;
 }
 
 .props {
-  display: grid;
-  grid-template-columns: minmax(60px, auto) minmax(0, 1fr);
-  gap: 6px var(--space-3);
   margin: 0;
+}
+
+.prop-row {
+  display: grid;
+  grid-template-columns: 76px minmax(0, 1fr);
+  gap: 8px;
+  align-items: baseline;
+  padding: 5px 0;
+  border-bottom: 1px solid var(--border);
+}
+
+.prop-row:last-child {
+  border-bottom: 0;
 }
 
 .props dt {
   color: var(--fg-muted);
-  font-size: var(--text-sm);
+  font-size: 10.5px;
+  line-height: 1.5;
   overflow-wrap: anywhere;
 }
 
@@ -212,8 +323,11 @@ function groupEdges(edges: EdgeWithNeighbor[]): { label: string; edges: EdgeWith
   display: flex;
   flex-wrap: wrap;
   gap: 4px;
-  min-width: 0;
   align-items: flex-start;
+  min-width: 0;
+  color: var(--fg);
+  font-size: 12px;
+  font-weight: 600;
 }
 
 .props dd :deep(.prop-value) {
@@ -226,55 +340,65 @@ function groupEdges(edges: EdgeWithNeighbor[]): { label: string; edges: EdgeWith
 }
 
 .edge-group {
-  margin-bottom: var(--space-2);
+  margin-top: 6px;
 }
 
 .edge-group-label {
-  color: var(--fg-muted);
-  font-size: var(--text-xs);
-  margin-bottom: 2px;
+  margin-bottom: 4px;
+  color: var(--rust);
+  font-size: 9px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
 }
 
 .edge-list {
   list-style: none;
   margin: 0;
   padding: 0;
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-1);
+  display: grid;
+  gap: 3px;
 }
 
 .edge-list li {
-  display: inline-flex;
+  display: flex;
   align-items: center;
-  gap: 4px;
+  gap: 6px;
 }
 
 .edge-row {
-  border: 1px solid var(--border);
-  border-radius: var(--radius);
+  width: 18px;
+  height: 18px;
+  display: grid;
+  place-items: center;
+  flex: none;
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: 50%;
   background: transparent;
-  color: var(--fg-muted);
+  color: var(--fg-faint);
   cursor: pointer;
-  padding: 0 5px;
-  font-size: var(--text-xs);
+  font-size: 10px;
+  line-height: 1;
 }
 
 .edge-row:hover {
-  border-color: var(--warn);
-  color: var(--fg);
+  border-color: var(--rust);
+  background: var(--rust-soft);
+  color: var(--rust);
 }
 
 .chip {
   display: inline-flex;
   align-items: center;
-  padding: 1px 6px;
+  padding: 2px 7px 1px;
   border: 1px solid var(--border);
-  border-radius: var(--radius);
-  background: var(--bg-inset);
+  border-radius: 3px;
+  background: var(--bg-panel);
+  color: var(--fg);
   cursor: pointer;
-  font-size: var(--text-xs);
+  font-size: 10px;
   line-height: 1.5;
+  text-align: left;
 }
 
 .chip:hover {
@@ -283,6 +407,20 @@ function groupEdges(edges: EdgeWithNeighbor[]): { label: string; edges: EdgeWith
 }
 
 .chip-vertex {
-  border-left: 3px solid var(--accent);
+  border-left: 2px solid var(--accent);
+}
+
+.detail-safety {
+  margin-top: 14px;
+  padding-top: 8px;
+  border-top: 1px solid var(--border);
+  color: var(--fg-faint);
+  font-size: 10px;
+  line-height: 1.5;
+}
+
+.detail-safety b {
+  color: var(--fg-muted);
+  font-weight: 600;
 }
 </style>

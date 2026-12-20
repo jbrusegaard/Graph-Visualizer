@@ -3,10 +3,11 @@ import { fetchNeighbors, fetchSubgraph } from '../api/client'
 import type { Edge, GremlinID, Value, Vertex } from '../api/types'
 import { extractGraph } from '../graphExtract'
 import { idKey } from '../id'
+import type { GraphLayout } from '../graphModel'
+
+export type { GraphLayout } from '../graphModel'
 
 export const MAX_GRAPH_NODES = 500
-
-export type GraphLayout = 'fcose' | 'concentric' | 'grid'
 
 // Extracted vertices keep their order; fetched subgraph nodes win on key
 // collisions; endpoints of edges that still have no node become placeholders

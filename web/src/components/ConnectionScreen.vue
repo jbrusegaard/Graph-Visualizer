@@ -147,16 +147,17 @@ async function submit() {
   place-items: center;
   padding: var(--space-6);
   background:
-    linear-gradient(var(--bg-subtle) 1px, transparent 1px) 0 0 / 100% 24px,
+    radial-gradient(circle, var(--paper-dot) 0.8px, transparent 0.9px) 0 0 / 16px 16px,
     var(--bg);
 }
 
 .connect-card {
-  width: min(780px, 100%);
+  width: min(820px, 100%);
   background: var(--bg-panel);
   border: 1px solid var(--border);
-  border-radius: 6px;
-  padding: var(--space-6);
+  border-radius: 4px;
+  padding: 30px;
+  box-shadow: var(--shadow-md);
 }
 
 .connect-head {
@@ -172,8 +173,16 @@ async function submit() {
 }
 
 .connect-head h1 {
-  font-size: var(--text-xl);
-  font-family: var(--font-mono);
+  font-size: 30px;
+  font-family: var(--font-serif);
+  font-weight: 600;
+  letter-spacing: -0.035em;
+  line-height: 1.05;
+}
+
+.connect-head .hint {
+  margin-top: 7px;
+  font-size: 12px;
 }
 
 .connect-grid {
@@ -185,10 +194,12 @@ async function submit() {
 .profiles h2,
 .connect-form .field span {
   display: block;
-  font-size: var(--text-xs);
+  font-size: 9px;
   font-weight: 600;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
   color: var(--fg-muted);
-  margin-bottom: 2px;
+  margin-bottom: 4px;
 }
 
 .profiles h2 {
@@ -208,12 +219,13 @@ async function submit() {
   display: flex;
   align-items: stretch;
   border: 1px solid transparent;
-  border-radius: var(--radius);
+  border-radius: 3px;
 }
 
 .profile-list li.active {
-  border-color: var(--accent);
-  background: var(--accent-soft);
+  border-color: var(--border);
+  background: var(--bg-panel);
+  box-shadow: inset 2px 0 0 var(--rust);
 }
 
 .profile-main {
