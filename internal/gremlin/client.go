@@ -162,6 +162,9 @@ func (c *Conn) Close() error {
 // timeout. When maxResults > 0, at most maxResults results are returned and
 // the rest are drained in the background.
 func (c *Client) Submit(ctx context.Context, script string, bindings map[string]any, timeout time.Duration, maxResults int) (SubmitResult, error) {
+	if err := ctx.Err(); err != nil {
+		return SubmitResult{}, err
+	}
 	builder := new(gremlingo.RequestOptionsBuilder)
 	if len(bindings) > 0 {
 		builder.SetBindings(bindings)

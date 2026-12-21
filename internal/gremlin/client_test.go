@@ -116,6 +116,23 @@ func TestSubmitReturnsContextError(t *testing.T) {
 	}
 }
 
+func TestSubmitRejectsCanceledContext(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	calls := 0
+	c := newClientWithSubmitter("g", func(string, gremlingo.RequestOptions) (resultStream, error) {
+		calls++
+		return newFakeStream(), nil
+	}, func() {})
+	_, err := c.Submit(ctx, "g.V()", nil, time.Second, 0)
+	if !errors.Is(err, context.Canceled) {
+		t.Fatalf("err = %v, want context.Canceled", err)
+	}
+	if calls != 0 {
+		t.Fatalf("submitter calls = %d, want 0", calls)
+	}
+}
+
 type fakeSubmitter struct {
 	calls []string
 	res   SubmitResult

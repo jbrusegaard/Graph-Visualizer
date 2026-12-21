@@ -10,6 +10,7 @@ import (
 	"strings"
 	"testing"
 	"testing/fstest"
+	"time"
 
 	"github.com/jbrusegaard/Graph-Visualizer/internal/gremlin"
 )
@@ -39,6 +40,7 @@ type fakeBackend struct {
 	queryReq    gremlin.QueryRequest
 	queryCalled bool
 	queryErr    error
+	queryFn     func(context.Context, gremlin.QueryRequest) (gremlin.QueryResult, error)
 }
 
 func (f *fakeBackend) Schema(context.Context) (gremlin.Schema, error) {
@@ -67,9 +69,12 @@ func (f *fakeBackend) Subgraph(_ context.Context, ids []gremlin.ID) (gremlin.Sub
 	return f.subgraphResult, nil
 }
 
-func (f *fakeBackend) Query(_ context.Context, req gremlin.QueryRequest) (gremlin.QueryResult, error) {
+func (f *fakeBackend) Query(ctx context.Context, req gremlin.QueryRequest) (gremlin.QueryResult, error) {
 	f.queryReq = req
 	f.queryCalled = true
+	if f.queryFn != nil {
+		return f.queryFn(ctx, req)
+	}
 	return f.queryResult, f.queryErr
 }
 
@@ -83,15 +88,19 @@ type testEnv struct {
 	backend *fakeBackend
 	dialErr error
 	dialed  []gremlin.Config
+	dialFn  func(context.Context, gremlin.Config) (Backend, error)
 }
 
 func newTestEnv(t *testing.T) *testEnv {
 	t.Helper()
 	env := &testEnv{backend: &fakeBackend{}}
-	env.handler = New(fstest.MapFS{}, WithDialer(func(_ context.Context, cfg gremlin.Config) (Backend, error) {
+	env.handler = New(fstest.MapFS{}, WithDialer(func(ctx context.Context, cfg gremlin.Config) (Backend, error) {
 		env.dialed = append(env.dialed, cfg)
 		if env.dialErr != nil {
 			return nil, env.dialErr
+		}
+		if env.dialFn != nil {
+			return env.dialFn(ctx, cfg)
 		}
 		return env.backend, nil
 	})).Handler()
@@ -319,6 +328,89 @@ func TestQueryDefaultsAndCaps(t *testing.T) {
 	if rec.Code != http.StatusBadRequest {
 		t.Fatalf("blank script status = %d", rec.Code)
 	}
+}
+
+func TestQueryUsesDedicatedBackendAndClosesOnCancel(t *testing.T) {
+	t.Run("normal query dials a dedicated backend with the original config", func(t *testing.T) {
+		env := newTestEnv(t)
+		id := env.connect(t)
+		originalCfg := env.dialed[0]
+		queryBackend := &fakeBackend{queryResult: gremlin.QueryResult{}}
+		env.dialFn = func(context.Context, gremlin.Config) (Backend, error) {
+			return queryBackend, nil
+		}
+
+		rec := env.do(t, http.MethodPost, "/api/connections/"+id+"/query", testHost, "", map[string]any{
+			"script": "g.V()",
+		})
+		if rec.Code != http.StatusOK {
+			t.Fatalf("status = %d body = %s", rec.Code, rec.Body.String())
+		}
+		if len(env.dialed) != 2 {
+			t.Fatalf("dialed %d times, want 2 (connect + query)", len(env.dialed))
+		}
+		if env.dialed[1] != originalCfg {
+			t.Fatalf("query dial config = %+v, want %+v", env.dialed[1], originalCfg)
+		}
+		if !queryBackend.queryCalled {
+			t.Fatal("query did not use the dedicated backend")
+		}
+		if env.backend.queryCalled {
+			t.Fatal("query reused the main connection backend")
+		}
+		if !queryBackend.closed {
+			t.Fatal("dedicated query backend not closed after query")
+		}
+		if env.backend.closed {
+			t.Fatal("main connection backend closed by query")
+		}
+	})
+
+	t.Run("canceled query closes the dedicated backend and returns", func(t *testing.T) {
+		env := newTestEnv(t)
+		id := env.connect(t)
+		queryStarted := make(chan struct{})
+		queryBackend := &fakeBackend{
+			queryFn: func(ctx context.Context, _ gremlin.QueryRequest) (gremlin.QueryResult, error) {
+				close(queryStarted)
+				<-ctx.Done()
+				return gremlin.QueryResult{}, ctx.Err()
+			},
+		}
+		env.dialFn = func(context.Context, gremlin.Config) (Backend, error) {
+			return queryBackend, nil
+		}
+
+		ctx, cancel := context.WithCancel(context.Background())
+		defer cancel()
+		req := httptest.NewRequest(http.MethodPost, "/api/connections/"+id+"/query", strings.NewReader(`{"script":"g.V()"}`))
+		req.Host = testHost
+		req = req.WithContext(ctx)
+		rec := httptest.NewRecorder()
+		done := make(chan struct{})
+		go func() {
+			env.handler.ServeHTTP(rec, req)
+			close(done)
+		}()
+
+		select {
+		case <-queryStarted:
+		case <-time.After(time.Second):
+			t.Fatal("query did not start on the dedicated backend")
+		}
+		cancel()
+		select {
+		case <-done:
+		case <-time.After(time.Second):
+			t.Fatal("query handler did not return after cancellation")
+		}
+		if !queryBackend.closed {
+			t.Fatal("dedicated query backend not closed after cancellation")
+		}
+		if env.backend.closed {
+			t.Fatal("main connection backend closed by canceled query")
+		}
+	})
 }
 
 func TestQueryErrorIs502(t *testing.T) {
