@@ -6,7 +6,6 @@ import (
 	"errors"
 	"fmt"
 	"net/url"
-	"sync"
 	"time"
 
 	gremlingo "github.com/apache/tinkerpop/gremlin-go/v3/driver"
@@ -74,10 +73,6 @@ type Conn struct {
 type Reader struct {
 	sub    Submitter
 	source string
-
-	mu         sync.Mutex
-	vertexKeys []string
-	edgeKeys   []string
 }
 
 // NewReader builds a Reader for the given traversal source.
