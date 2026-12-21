@@ -4,7 +4,7 @@ An open-source database viewer for Apache TinkerPop / Gremlin. Point one binary 
 Server and browse what is actually stored in the graph — labels, elements, properties,
 relationships — without writing throwaway traversals in Gremlin Console.
 
-![Graph workspace](docs/screenshots/graph.png)
+![Graph workspace in the light theme](docs/screenshots/graph.png)
 
 ## Features
 
@@ -29,6 +29,10 @@ relationships — without writing throwaway traversals in Gremlin Console.
 | Connect | Graph | Table |
 |---|---|---|
 | ![Connect](docs/screenshots/connection.png) | ![Graph](docs/screenshots/graph.png) | ![Table](docs/screenshots/table.png) |
+
+The workspace also supports a dark reading mode:
+
+![Graph workspace in the dark theme](docs/screenshots/graph-dark.png)
 
 ## Install
 
