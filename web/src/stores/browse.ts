@@ -49,10 +49,9 @@ export const useBrowseStore = defineStore('browse', {
       this.historyIndex = -1
       this.error = null
     },
-    async loadPage(connId: string, offset?: number) {
-      if (offset !== undefined) {
-        this.offset = offset
-      }
+    async loadPage(connId: string, offset?: number, search?: string) {
+      const requestedOffset = offset !== undefined ? offset : this.offset
+      const requestedSearch = search !== undefined ? search : this.search
       const seq = ++this.loadSeq
       this.loading = true
       this.error = null
@@ -60,13 +59,15 @@ export const useBrowseStore = defineStore('browse', {
         const res = await fetchElements(connId, {
           kind: this.kind,
           label: this.label,
-          offset: this.offset,
+          offset: requestedOffset,
           limit: this.limit,
-          search: this.search || undefined,
+          search: requestedSearch || undefined,
         })
         if (seq !== this.loadSeq) {
           return
         }
+        this.offset = requestedOffset
+        this.search = requestedSearch
         this.elements = res.elements
         this.hasMore = res.hasMore
       } catch (err) {
@@ -81,9 +82,7 @@ export const useBrowseStore = defineStore('browse', {
       }
     },
     async applySearch(connId: string, text: string) {
-      this.search = text.trim()
-      this.offset = 0
-      await this.loadPage(connId, 0)
+      await this.loadPage(connId, 0, text.trim())
     },
     async selectElement(connId: string, kind: 'vertex' | 'edge', id: GremlinID, label?: string) {
       const seq = ++this.selectionSeq
