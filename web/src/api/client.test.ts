@@ -1,5 +1,12 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { ApiError, createConnection, fetchElements, fetchSchema, runQuery } from './client'
+import {
+  ApiError,
+  closeConnectionOnUnload,
+  createConnection,
+  fetchElements,
+  fetchSchema,
+  runQuery,
+} from './client'
 
 function jsonResponse(body: unknown, status = 200) {
   return new Response(JSON.stringify(body), {
@@ -72,5 +79,23 @@ describe('api client', () => {
     const [url, init] = fetchMock.mock.calls[0]
     expect(url).toBe('/api/connections/c1/query')
     expect(JSON.parse(init.body)).toEqual({ script: 'g.V()', maxResults: 10 })
+  })
+
+  it('closeConnectionOnUnload sends a beacon to the close endpoint', () => {
+    const sendBeacon = vi.fn().mockReturnValue(true)
+    vi.stubGlobal('navigator', { sendBeacon })
+    closeConnectionOnUnload('c1')
+    expect(sendBeacon).toHaveBeenCalledWith('/api/connections/c1/close')
+  })
+
+  it('closeConnectionOnUnload falls back to keepalive fetch when beacons are unavailable', () => {
+    vi.stubGlobal('navigator', {})
+    const fetchMock = vi.fn().mockResolvedValue(new Response(null, { status: 204 }))
+    vi.stubGlobal('fetch', fetchMock)
+    closeConnectionOnUnload('c1')
+    expect(fetchMock).toHaveBeenCalledWith('/api/connections/c1/close', {
+      method: 'POST',
+      keepalive: true,
+    })
   })
 })

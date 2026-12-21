@@ -60,6 +60,15 @@ export function closeConnection(connId: string): Promise<void> {
   return request<void>(connPath(connId, 'close'), { method: 'POST' })
 }
 
+export function closeConnectionOnUnload(connId: string): void {
+  const path = connPath(connId, 'close')
+  if (typeof navigator !== 'undefined' && typeof navigator.sendBeacon === 'function') {
+    navigator.sendBeacon(path)
+    return
+  }
+  void fetch(path, { method: 'POST', keepalive: true }).catch(() => {})
+}
+
 export function fetchSchema(connId: string): Promise<Schema> {
   return request(connPath(connId, 'schema'))
 }

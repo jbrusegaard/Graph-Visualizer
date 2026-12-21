@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import { watch } from 'vue'
+import { onBeforeUnmount, onMounted, watch } from 'vue'
+import { closeConnectionOnUnload } from './api/client'
 import { useConnectionsStore } from './stores/connections'
 import { useSchemaStore } from './stores/schema'
 import { useWorkspaceStore } from './stores/workspace'
@@ -9,6 +10,20 @@ import Workspace from './components/Workspace.vue'
 const connections = useConnectionsStore()
 const schema = useSchemaStore()
 const workspace = useWorkspaceStore()
+
+function onPageHide() {
+  if (connections.activeId) {
+    closeConnectionOnUnload(connections.activeId)
+  }
+}
+
+onMounted(() => {
+  window.addEventListener('pagehide', onPageHide)
+})
+
+onBeforeUnmount(() => {
+  window.removeEventListener('pagehide', onPageHide)
+})
 
 watch(
   () => connections.status,
