@@ -580,6 +580,123 @@ func TestTypedIDRoundTrip(t *testing.T) {
 	})
 }
 
+func TestUpdateProperty(t *testing.T) {
+	forEachServer(t, func(t *testing.T, conn *gremlin.Conn, fx fixture) {
+		ctx := context.Background()
+		idA := gremlin.ID{Type: "string", Value: "__gv_edit_probe_a__"}
+		idB := gremlin.ID{Type: "string", Value: "__gv_edit_probe_b__"}
+		edgeID := gremlin.ID{Type: "string", Value: "__gv_edit_probe_edge__"}
+		cleanup := func() {
+			_, _ = conn.Query(ctx, gremlin.QueryRequest{Script: fmt.Sprintf(
+				"g.E('%s').drop().iterate(); g.V('%s','%s').drop().iterate()",
+				edgeID.Value, idA.Value, idB.Value,
+			)})
+		}
+		cleanup()
+		t.Cleanup(cleanup)
+		for _, script := range []string{
+			fmt.Sprintf(`g.addV('gvperson').property(T.id,'%s').property('name','Before').property('age',31).property(%s.set,'tags','alpha').property(%s.set,'tags','beta').property(%s.list,'aliases','A').property(%s.list,'aliases','Al').next()`,
+				idA.Value, cardinality, cardinality, cardinality, cardinality),
+			fmt.Sprintf(`g.addV('gvperson').property(T.id,'%s').property('name','Other').next()`, idB.Value),
+			fmt.Sprintf(`g.V('%s').addE('gvknows').to(__.V('%s')).property(T.id,'%s').property('weight',0.5).next()`,
+				idA.Value, idB.Value, edgeID.Value),
+		} {
+			if _, err := conn.Query(ctx, gremlin.QueryRequest{Script: script}); err != nil {
+				t.Fatalf("seed probe: %v", err)
+			}
+		}
+
+		detail, err := conn.UpdateProperty(ctx, gremlin.PropertyUpdateRequest{
+			Kind: "vertex", ID: idA, Key: "name", Cardinality: "single",
+			Values: []gremlin.PropertyValue{{Kind: "string", Value: "After"}},
+		})
+		if err != nil {
+			t.Fatalf("update name: %v", err)
+		}
+		if detail.Vertex == nil {
+			t.Fatalf("update name detail = %+v", detail)
+		}
+		name := detail.Vertex.Vertex.Props["name"]
+		if len(name) != 1 || name[0].Scalar == nil || name[0].Scalar.Kind != "string" || name[0].Scalar.Value != "After" {
+			t.Fatalf("name = %+v, want string After", name)
+		}
+
+		detail, err = conn.UpdateProperty(ctx, gremlin.PropertyUpdateRequest{
+			Kind: "vertex", ID: idA, Key: "age", Cardinality: "single",
+			Values: []gremlin.PropertyValue{{Kind: "double", Value: "32.5"}},
+		})
+		if err != nil {
+			t.Fatalf("update age: %v", err)
+		}
+		age := detail.Vertex.Vertex.Props["age"]
+		if len(age) != 1 || age[0].Scalar == nil || age[0].Scalar.Kind != "double" || age[0].Scalar.Value != 32.5 {
+			t.Fatalf("age = %+v, want double 32.5", age)
+		}
+
+		detail, err = conn.UpdateProperty(ctx, gremlin.PropertyUpdateRequest{
+			Kind: "vertex", ID: idA, Key: "tags", Cardinality: "set",
+			Values: []gremlin.PropertyValue{
+				{Kind: "string", Value: "gamma"},
+				{Kind: "string", Value: "gamma"},
+				{Kind: "string", Value: "delta"},
+			},
+		})
+		if err != nil {
+			t.Fatalf("update tags: %v", err)
+		}
+		tags := detail.Vertex.Vertex.Props["tags"]
+		if len(tags) != 2 || tags[0].Scalar.Value != "gamma" || tags[1].Scalar.Value != "delta" {
+			t.Fatalf("tags = %+v, want deduplicated gamma/delta", tags)
+		}
+
+		detail, err = conn.UpdateProperty(ctx, gremlin.PropertyUpdateRequest{
+			Kind: "vertex", ID: idA, Key: "aliases", Cardinality: "list",
+			Values: []gremlin.PropertyValue{
+				{Kind: "string", Value: "first"},
+				{Kind: "string", Value: "second"},
+			},
+		})
+		if err != nil {
+			t.Fatalf("update aliases: %v", err)
+		}
+		aliases := detail.Vertex.Vertex.Props["aliases"]
+		if len(aliases) != 2 || aliases[0].Scalar.Value != "first" || aliases[1].Scalar.Value != "second" {
+			t.Fatalf("aliases = %+v, want ordered first/second", aliases)
+		}
+
+		detail, err = conn.UpdateProperty(ctx, gremlin.PropertyUpdateRequest{
+			Kind: "edge", ID: edgeID, Key: "weight", Cardinality: "single",
+			Values: []gremlin.PropertyValue{{Kind: "double", Value: "7.5"}},
+		})
+		if err != nil {
+			t.Fatalf("update edge weight: %v", err)
+		}
+		if detail.Edge == nil {
+			t.Fatalf("update edge detail = %+v", detail)
+		}
+		weight := detail.Edge.Edge.Props["weight"]
+		if len(weight) != 1 || weight[0].Scalar == nil || weight[0].Scalar.Kind != "double" || weight[0].Scalar.Value != 7.5 {
+			t.Fatalf("weight = %+v, want double 7.5", weight)
+		}
+
+		_, err = conn.UpdateProperty(ctx, gremlin.PropertyUpdateRequest{
+			Kind: "vertex", ID: gremlin.ID{Type: "string", Value: "__gv_edit_missing__"},
+			Key: "name", Cardinality: "single",
+			Values: []gremlin.PropertyValue{{Kind: "string", Value: "x"}},
+		})
+		if !errors.Is(err, gremlin.ErrNotFound) {
+			t.Fatalf("missing element err = %v, want ErrNotFound", err)
+		}
+		_, err = conn.UpdateProperty(ctx, gremlin.PropertyUpdateRequest{
+			Kind: "edge", ID: edgeID, Key: "weight", Cardinality: "set",
+			Values: []gremlin.PropertyValue{{Kind: "double", Value: "1.0"}},
+		})
+		if !errors.Is(err, gremlin.ErrInvalidPropertyUpdate) {
+			t.Fatalf("invalid cardinality err = %v, want ErrInvalidPropertyUpdate", err)
+		}
+	})
+}
+
 func TestDialFailure(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()

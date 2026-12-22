@@ -14,6 +14,10 @@ relationships — without writing throwaway traversals in Gremlin Console.
   property, plus a detail pane with every property value (multi-valued SET/LIST properties show all
   values), grouped outgoing and incoming edges, and neighbor chips. Long or multiline string values
   render as clamped previews with `Show more` / `Show less`, and as formatted blocks in the detail pane.
+- **Detail-pane property editing** — click a vertex or edge to edit an existing property's value and
+  type (String, Integer, Decimal, Boolean, Date, UUID). Multi-valued vertex properties can be edited
+  together as SET or LIST. Saves are validated and applied immediately, then refresh the detail pane
+  and loaded table/graph data.
 - **Navigation history** — detail-pane Back/Forward through clicked elements.
 - **Graph canvas** — Cytoscape graph view seeded from the current result or browse page, with
   expand/collapse, drag/pin, three layouts, label legend, and selection synced with the table and
@@ -82,7 +86,10 @@ talks WebSocket (`ws://` / `wss://`), supports basic auth and one traversal sour
 
 ## Limitations
 
-- Browse screens are **view-only**; there is no editing UI.
+- Property edits in the detail pane apply immediately and cannot be undone. They change existing
+  property values/types only — not labels, IDs, or property keys. Single-valued rows save as `single`
+  cardinality, multi-valued rows let you choose SET or LIST, and edits do not re-run the current
+  query (result membership stays as-is until you run it again).
 - The **query editor executes arbitrary Gremlin** — mutations apply immediately and cannot be undone.
   `maxResults` only limits what is displayed; it never rewrites your script and does not limit what
   the server computes. Use `timeoutMs` (default 30000) as the server-side guard.
