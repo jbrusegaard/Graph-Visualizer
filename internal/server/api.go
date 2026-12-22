@@ -23,6 +23,7 @@ type Backend interface {
 	Schema(context.Context) (gremlin.Schema, error)
 	Elements(context.Context, gremlin.ElementsRequest) (gremlin.ElementsResult, error)
 	Element(context.Context, gremlin.ElementRequest) (gremlin.ElementDetail, error)
+	UpdateProperty(context.Context, gremlin.PropertyUpdateRequest) (gremlin.ElementDetail, error)
 	Neighbors(context.Context, gremlin.NeighborsRequest) (gremlin.Subgraph, error)
 	Subgraph(context.Context, []gremlin.ID) (gremlin.Subgraph, error)
 	Query(context.Context, gremlin.QueryRequest) (gremlin.QueryResult, error)
@@ -52,6 +53,7 @@ func (s *Server) registerAPI(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/connections/{id}/schema", s.handleSchema)
 	mux.HandleFunc("POST /api/connections/{id}/elements", s.handleElements)
 	mux.HandleFunc("POST /api/connections/{id}/element", s.handleElement)
+	mux.HandleFunc("POST /api/connections/{id}/element/property", s.handleUpdateProperty)
 	mux.HandleFunc("POST /api/connections/{id}/neighbors", s.handleNeighbors)
 	mux.HandleFunc("POST /api/connections/{id}/subgraph", s.handleSubgraph)
 	mux.HandleFunc("POST /api/connections/{id}/query", s.handleQuery)
@@ -231,6 +233,32 @@ func (s *Server) handleElement(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	res, err := entry.backend.Element(r.Context(), req)
+	if errors.Is(err, gremlin.ErrNotFound) {
+		writeError(w, http.StatusNotFound, err.Error())
+		return
+	}
+	if err != nil {
+		writeError(w, http.StatusBadGateway, err.Error())
+		return
+	}
+	writeJSON(w, http.StatusOK, res)
+}
+
+func (s *Server) handleUpdateProperty(w http.ResponseWriter, r *http.Request) {
+	entry, ok := s.lookup(w, r)
+	if !ok {
+		return
+	}
+	var req gremlin.PropertyUpdateRequest
+	if err := decodeJSON(r, &req); err != nil {
+		writeError(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	res, err := entry.backend.UpdateProperty(r.Context(), req)
+	if errors.Is(err, gremlin.ErrInvalidPropertyUpdate) {
+		writeError(w, http.StatusBadRequest, err.Error())
+		return
+	}
 	if errors.Is(err, gremlin.ErrNotFound) {
 		writeError(w, http.StatusNotFound, err.Error())
 		return
