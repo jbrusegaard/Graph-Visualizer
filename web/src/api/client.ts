@@ -6,6 +6,7 @@ import type {
   ElementsResult,
   GremlinID,
   NeighborsRequest,
+  PropertyUpdateRequest,
   QueryRequest,
   QueryResult,
   Schema,
@@ -79,6 +80,10 @@ export function fetchElements(connId: string, req: ElementsRequest): Promise<Ele
 
 export function fetchElement(connId: string, req: ElementRequest): Promise<ElementDetail> {
   return post(connPath(connId, 'element'), req)
+}
+
+export function updateProperty(connId: string, req: PropertyUpdateRequest): Promise<ElementDetail> {
+  return post(connPath(connId, 'element/property'), req)
 }
 
 export function fetchNeighbors(connId: string, req: NeighborsRequest): Promise<Subgraph> {
