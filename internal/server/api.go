@@ -324,7 +324,13 @@ func (s *Server) handleQuery(w http.ResponseWriter, r *http.Request) {
 	if req.MaxResults > 10000 {
 		req.MaxResults = 10000
 	}
-	res, err := entry.backend.Query(r.Context(), req)
+	queryBackend, err := s.dial(r.Context(), entry.cfg)
+	if err != nil {
+		writeError(w, http.StatusBadGateway, err.Error())
+		return
+	}
+	defer queryBackend.Close()
+	res, err := queryBackend.Query(r.Context(), req)
 	if err != nil {
 		writeError(w, http.StatusBadGateway, err.Error())
 		return

@@ -20,9 +20,61 @@ function orderedColumns(cols: Set<string>): string[] {
   return [...preferred, ...rest]
 }
 
-function mapEntryValue(m: Value, key: string): Value {
+type MapColumn = { id: string; label: string }
+
+function scalarKeyId(kind: string, value: string): string {
+  return `${kind}\u0000${value}`
+}
+
+function mapColumns(results: Value[]): MapColumn[] | null {
+  const byId = new Map<string, { kind: string; value: string }>()
+  for (const m of results) {
+    for (const entry of m.entries ?? []) {
+      if (entry.key.type !== 'scalar' || !entry.key.scalar) {
+        return null
+      }
+      const kind = entry.key.scalar.kind
+      const value = String(entry.key.scalar.value)
+      const id = scalarKeyId(kind, value)
+      if (!byId.has(id)) {
+        byId.set(id, { kind, value })
+      }
+    }
+  }
+  if (byId.size === 0) {
+    return null
+  }
+  const labelCounts = new Map<string, number>()
+  for (const { value } of byId.values()) {
+    labelCounts.set(value, (labelCounts.get(value) ?? 0) + 1)
+  }
+  const cols: MapColumn[] = []
+  for (const [id, { kind, value }] of byId) {
+    const label = (labelCounts.get(value) ?? 0) > 1 ? `${value} (${kind})` : value
+    cols.push({ id, label })
+  }
+  const rank = (label: string) => {
+    const idx = PREFERRED.indexOf(label)
+    return idx === -1 ? PREFERRED.length : idx
+  }
+  cols.sort((a, b) => {
+    const ra = rank(a.label)
+    const rb = rank(b.label)
+    if (ra !== rb) return ra - rb
+    if (ra < PREFERRED.length) return 0
+    if (a.label !== b.label) return a.label < b.label ? -1 : 1
+    return a.id < b.id ? -1 : a.id > b.id ? 1 : 0
+  })
+  return cols
+}
+
+function mapEntryValue(m: Value, keyId: string): Value {
   for (const entry of m.entries ?? []) {
-    if (entry.key.type === 'scalar' && entry.key.scalar && String(entry.key.scalar.value) === key) {
+    if (
+      entry.key.type === 'scalar' &&
+      entry.key.scalar &&
+      scalarKeyId(entry.key.scalar.kind, String(entry.key.scalar.value)) === keyId
+    ) {
       return entry.value
     }
   }
@@ -57,16 +109,14 @@ export function flattenResults(results: Value[]): ConsoleTable {
     return { columns: [], rows: [] }
   }
   if (results.every((r) => r.type === 'map')) {
-    const cols = new Set<string>()
-    for (const m of results) {
-      for (const entry of m.entries ?? []) {
-        if (entry.key.type === 'scalar' && entry.key.scalar) {
-          cols.add(String(entry.key.scalar.value))
-        }
-      }
+    const cols = mapColumns(results)
+    if (!cols) {
+      return { columns: ['value'], rows: results.map((m) => [m]) }
     }
-    const columns = orderedColumns(cols)
-    return { columns, rows: results.map((m) => columns.map((c) => mapEntryValue(m, c))) }
+    return {
+      columns: cols.map((c) => c.label),
+      rows: results.map((m) => cols.map((c) => mapEntryValue(m, c.id))),
+    }
   }
   if (results.every((r) => r.type === 'vertex' || r.type === 'edge')) {
     const propCols = new Set<string>()

@@ -162,11 +162,8 @@ func TestReaderElementsNoMore(t *testing.T) {
 	}
 }
 
-func TestReaderElementsSearchUsesSampledKeys(t *testing.T) {
+func TestReaderElementsSearchUsesAllPropertyValues(t *testing.T) {
 	sub := &recordingSubmitter{fn: func(c recordedCall) (SubmitResult, error) {
-		if strings.Contains(c.script, "properties().key()") {
-			return SubmitResult{Results: []any{[]any{"name", "age"}}}, nil
-		}
 		return SubmitResult{Results: []any{[]any{
 			vertexRow("alice", "gvperson", map[any]any{"name": []any{"Alice"}}),
 		}}}, nil
@@ -179,16 +176,25 @@ func TestReaderElementsSearchUsesSampledKeys(t *testing.T) {
 	if len(res.Elements) != 1 || res.HasMore {
 		t.Fatalf("got %+v", res)
 	}
-	calls := sub.callsFor("hasLabel(l)")
+	calls := sub.allCalls()
 	if len(calls) != 1 {
-		t.Fatalf("element calls = %d", len(calls))
+		t.Fatalf("calls = %d: %+v", len(calls), calls)
 	}
-	if !strings.Contains(calls[0].script, "TextP.containing") {
+	if strings.Contains(calls[0].script, "properties().key()") {
+		t.Fatalf("unexpected property key discovery: %s", calls[0].script)
+	}
+	if !strings.Contains(calls[0].script, ".or(hasId(TextP.containing(s)), values().asString().is(TextP.containing(s)))") {
 		t.Fatalf("script = %s", calls[0].script)
 	}
 	b := calls[0].bindings
-	if b["k0"] != "name" || b["k1"] != "age" || b["s"] != "Ali" {
-		t.Fatalf("bindings = %#v", b)
+	if b["s"] != "Ali" {
+		t.Fatalf("s binding = %#v", b["s"])
+	}
+	if _, ok := b["k0"]; ok {
+		t.Fatalf("unexpected k0 binding: %#v", b)
+	}
+	if _, ok := b["k1"]; ok {
+		t.Fatalf("unexpected k1 binding: %#v", b)
 	}
 }
 

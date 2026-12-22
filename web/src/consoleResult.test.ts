@@ -83,4 +83,45 @@ describe('flattenResults', () => {
   it('empty results have no columns', () => {
     expect(flattenResults([])).toEqual({ columns: [], rows: [] })
   })
+
+  it('falls back to a value column when a map key is not scalar', () => {
+    const vertexKey: Value = {
+      type: 'vertex',
+      id: { type: 'string', value: 'alice' },
+      label: 'person',
+      props: {},
+    }
+    const keyedByVertex: Value = {
+      type: 'map',
+      entries: [{ key: vertexKey, value: s('long', '2') }],
+    }
+    const table = flattenResults([keyedByVertex])
+    expect(table.columns).toEqual(['value'])
+    expect(table.rows[0][0]).toBe(keyedByVertex)
+  })
+
+  it('keeps scalar map keys with the same text but different kinds distinct', () => {
+    const collision: Value = {
+      type: 'map',
+      entries: [
+        { key: s('long', '1'), value: s('string', 'numeric') },
+        { key: s('string', '1'), value: s('string', 'text') },
+      ],
+    }
+    const onlyLong: Value = {
+      type: 'map',
+      entries: [{ key: s('long', '1'), value: s('string', 'only-long') }],
+    }
+    const table = flattenResults([collision, onlyLong])
+    expect(table.columns).toEqual(['1 (long)', '1 (string)'])
+    expect(table.rows[0].map((cell) => cell.scalar?.value)).toEqual(['numeric', 'text'])
+    expect(table.rows[1].map((cell) => cell.scalar?.value)).toEqual(['only-long', null])
+  })
+
+  it('falls back to a value column for an empty map', () => {
+    const empty: Value = { type: 'map', entries: [] }
+    const table = flattenResults([empty])
+    expect(table.columns).toEqual(['value'])
+    expect(table.rows[0][0]).toBe(empty)
+  })
 })

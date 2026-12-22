@@ -175,7 +175,6 @@ func (r *Reader) Schema(ctx context.Context) (Schema, error) {
 		warnings = append(warnings, fmt.Sprintf("vertex property keys unavailable: %v", err))
 	} else {
 		vKeys = keys
-		r.setKeys("vertex", keys)
 	}
 	if out[3].err != nil {
 		warnings = append(warnings, fmt.Sprintf("edge property keys unavailable: %v", out[3].err))
@@ -183,7 +182,6 @@ func (r *Reader) Schema(ctx context.Context) (Schema, error) {
 		warnings = append(warnings, fmt.Sprintf("edge property keys unavailable: %v", err))
 	} else {
 		eKeys = keys
-		r.setKeys("edge", keys)
 	}
 
 	var vCounts, eCounts map[string]int64
@@ -264,15 +262,7 @@ func (r *Reader) Elements(ctx context.Context, req ElementsRequest) (ElementsRes
 		script = r.src() + ".E().hasLabel(l)"
 	}
 	if req.Search != "" {
-		keys, err := r.propertyKeys(ctx, req.Kind)
-		if err != nil {
-			return ElementsResult{}, err
-		}
-		fragment, kb := searchOr(keys)
-		script += fragment
-		for k, v := range kb {
-			bindings[k] = v
-		}
+		script += ".or(hasId(TextP.containing(s)), values().asString().is(TextP.containing(s)))"
 		bindings["s"] = req.Search
 	}
 	if req.Kind == "vertex" {
@@ -310,61 +300,6 @@ func (r *Reader) Elements(ctx context.Context, req ElementsRequest) (ElementsRes
 		elements = elements[:req.Limit]
 	}
 	return ElementsResult{Elements: elements, HasMore: hasMore}, nil
-}
-
-// searchOr builds the or(...) filter used for substring search. Binding
-// names are generated (k0, k1, ...) — values are never interpolated.
-func searchOr(keys []string) (string, map[string]any) {
-	bindings := make(map[string]any, len(keys))
-	var b strings.Builder
-	b.WriteString(".or(hasId(TextP.containing(s))")
-	for i, key := range keys {
-		name := fmt.Sprintf("k%d", i)
-		bindings[name] = key
-		// asString() keeps TextP.containing from casting non-string property
-		// values (e.g. an integer age) to String and failing the whole query.
-		fmt.Fprintf(&b, ", values(%s).asString().is(TextP.containing(s))", name)
-	}
-	b.WriteString(")")
-	return b.String(), bindings
-}
-
-func (r *Reader) propertyKeys(ctx context.Context, kind string) ([]string, error) {
-	r.mu.Lock()
-	var cached []string
-	if kind == "edge" {
-		cached = r.edgeKeys
-	} else {
-		cached = r.vertexKeys
-	}
-	r.mu.Unlock()
-	if cached != nil {
-		return cached, nil
-	}
-	script := r.src() + ".V().limit(n).properties().key().dedup().fold()"
-	if kind == "edge" {
-		script = r.src() + ".E().limit(n).properties().key().dedup().fold()"
-	}
-	res, err := r.sub.Submit(ctx, script, map[string]any{"n": int64(SchemaSampleSize)}, CountTimeout, 0)
-	if err != nil {
-		return nil, err
-	}
-	keys, err := parseStringList(res)
-	if err != nil {
-		return nil, err
-	}
-	r.setKeys(kind, keys)
-	return keys, nil
-}
-
-func (r *Reader) setKeys(kind string, keys []string) {
-	r.mu.Lock()
-	defer r.mu.Unlock()
-	if kind == "edge" {
-		r.edgeKeys = keys
-	} else {
-		r.vertexKeys = keys
-	}
 }
 
 // Element returns the detail view of a vertex or an edge.

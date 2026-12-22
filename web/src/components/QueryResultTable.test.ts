@@ -43,6 +43,20 @@ describe('QueryResultTable', () => {
     expect(rows[1].classes()).toContain('selected')
   })
 
+  it('shows the whole map when a map key is a vertex', () => {
+    const mapResult: Value = {
+      type: 'map',
+      entries: [
+        { key: bob, value: s('string', 'Bob') },
+      ],
+    }
+    const wrapper = mount(QueryResultTable, { props: { results: [mapResult], selectedKey: null } })
+    expect(wrapper.find('thead').text()).toContain('value')
+    expect(wrapper.find('tbody .map').exists()).toBe(true)
+    expect(wrapper.find('tbody').text()).toContain('gvperson:bob')
+    expect(wrapper.find('tbody').text()).toContain('Bob')
+  })
+
   it('emits select from nested vertex chips in map cells', async () => {
     const mapResult: Value = { type: 'map', entries: [{ key: s('string', 'v'), value: bob }] }
     const wrapper = mount(QueryResultTable, { props: { results: [mapResult], selectedKey: null } })

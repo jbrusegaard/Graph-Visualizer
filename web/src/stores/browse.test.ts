@@ -90,6 +90,55 @@ describe('browse store', () => {
     expect(store.offset).toBe(0)
   })
 
+  it('keeps the current page when loading a later page fails', async () => {
+    vi.mocked(client.fetchElements)
+      .mockResolvedValueOnce({ elements: [vertexValue(alice), vertexValue(bob)], hasMore: true })
+      .mockRejectedValueOnce(new Error('next boom'))
+    const store = useBrowseStore()
+    store.limit = 2
+    await store.selectLabel('c1', 'vertex', 'gvperson')
+    await store.loadPage('c1', 2)
+    expect(store.offset).toBe(0)
+    expect(store.elements.map((e) => e.id?.value)).toEqual(['alice', 'bob'])
+    expect(store.hasMore).toBe(true)
+    expect(store.error).toBe('next boom')
+    expect(store.loading).toBe(false)
+    expect(client.fetchElements).toHaveBeenLastCalledWith('c1', {
+      kind: 'vertex',
+      label: 'gvperson',
+      offset: 2,
+      limit: 2,
+      search: undefined,
+    })
+  })
+
+  it('keeps the current search and page when a new search fails', async () => {
+    vi.mocked(client.fetchElements)
+      .mockResolvedValueOnce({ elements: [vertexValue(alice), vertexValue(bob)], hasMore: true })
+      .mockResolvedValueOnce({ elements: [vertexValue(alice)], hasMore: true })
+      .mockResolvedValueOnce({ elements: [vertexValue(carol)], hasMore: true })
+      .mockRejectedValueOnce(new Error('search boom'))
+    const store = useBrowseStore()
+    store.limit = 2
+    await store.selectLabel('c1', 'vertex', 'gvperson')
+    await store.applySearch('c1', ' Ali ')
+    await store.loadPage('c1', 2)
+    await store.applySearch('c1', ' Bob ')
+    expect(store.search).toBe('Ali')
+    expect(store.offset).toBe(2)
+    expect(store.elements.map((e) => e.id?.value)).toEqual(['carol'])
+    expect(store.hasMore).toBe(true)
+    expect(store.error).toBe('search boom')
+    expect(store.loading).toBe(false)
+    expect(client.fetchElements).toHaveBeenLastCalledWith('c1', {
+      kind: 'vertex',
+      label: 'gvperson',
+      offset: 0,
+      limit: 2,
+      search: 'Bob',
+    })
+  })
+
   it('selectElement fetches detail and pushes history', async () => {
     vi.mocked(client.fetchElement).mockImplementation(async (_c, req) => detailFor(req.id))
     const store = useBrowseStore()
