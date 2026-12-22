@@ -29,6 +29,9 @@ describe('draftFromScalar', () => {
       { kind: 'bigint', value: '12345678901234567890' } as Scalar,
       { kind: 'null', value: null } as Scalar,
       { kind: 'other', value: '?' } as Scalar,
+      { kind: 'double', value: 'NaN' } as Scalar,
+      { kind: 'double', value: '+Inf' } as Scalar,
+      { kind: 'double', value: '-Inf' } as Scalar,
     ]) {
       expect(draftFromScalar(scalar)).toBeNull()
     }

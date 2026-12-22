@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"math"
 	"strconv"
 	"strings"
 	"time"
@@ -67,7 +68,7 @@ func parsePropertyValue(v PropertyValue) (any, error) {
 		return n, nil
 	case "double":
 		f, err := strconv.ParseFloat(s, 64)
-		if err != nil {
+		if err != nil || math.IsNaN(f) || math.IsInf(f, 0) {
 			return nil, invalidPropertyUpdate("invalid double %q", s)
 		}
 		return f, nil

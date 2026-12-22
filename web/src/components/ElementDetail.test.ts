@@ -208,6 +208,41 @@ describe('ElementDetail', () => {
     expect(cancel?.attributes('disabled')).toBeDefined()
   })
 
+  it('blocks switching properties and submitting while a save is in flight', async () => {
+    const wrapper = mount(ElementDetail, { props: { detail, loading: false } })
+    await wrapper.get('button[aria-label="Edit name"]').trigger('click')
+    await wrapper.get('textarea[aria-label="name value"]').setValue('Alicia')
+    await wrapper.setProps({ saving: true })
+
+    expect(wrapper.get('button[aria-label="Edit tags"]').attributes('disabled')).toBeDefined()
+    await wrapper.get('button[aria-label="Edit tags"]').trigger('click')
+    await wrapper.get('form.prop-editor').trigger('submit')
+
+    expect(wrapper.find('select[aria-label="name type"]').exists()).toBe(true)
+    expect(wrapper.find('textarea[aria-label="tags value 2"]').exists()).toBe(false)
+    expect(wrapper.emitted('update-property')).toBeUndefined()
+  })
+
+  it('normalizes the value when changing a non-boolean property to Boolean', async () => {
+    const wrapper = mount(ElementDetail, { props: { detail, loading: false } })
+    await wrapper.get('button[aria-label="Edit name"]').trigger('click')
+    await wrapper.get('select[aria-label="name type"]').setValue('boolean')
+    const value = wrapper.get('select[aria-label="name value"]')
+    expect((value.element as HTMLSelectElement).value).toBe('true')
+    await wrapper.get('form.prop-editor').trigger('submit')
+    expect(wrapper.emitted('update-property')).toEqual([
+      [
+        {
+          kind: 'vertex',
+          id: alice.id,
+          key: 'name',
+          cardinality: 'single',
+          values: [{ kind: 'bool', value: true }],
+        },
+      ],
+    ])
+  })
+
   it('closes the editor when a new detail arrives', async () => {
     const wrapper = mount(ElementDetail, { props: { detail, loading: false } })
     await wrapper.get('button[aria-label="Edit name"]').trigger('click')

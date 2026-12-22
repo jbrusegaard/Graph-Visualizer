@@ -358,4 +358,25 @@ describe('browse store', () => {
     expect(store.detail).toEqual(bobDetail)
     expect(store.propertySaving).toBe(false)
   })
+
+  it('refreshPage reloads without toggling the blocking loading state', async () => {
+    vi.mocked(client.fetchElements).mockResolvedValue({ elements: [vertexValue(alice)], hasMore: false })
+    const store = useBrowseStore()
+    await store.selectLabel('c1', 'vertex', 'gvperson')
+    vi.mocked(client.fetchElements).mockClear()
+    let resolve!: (result: { elements: Value[]; hasMore: boolean }) => void
+    vi.mocked(client.fetchElements).mockReturnValue(
+      new Promise((r) => {
+        resolve = r
+      }),
+    )
+
+    const pending = store.refreshPage('c1')
+
+    expect(store.loading).toBe(false)
+    resolve({ elements: [vertexValue(bob)], hasMore: false })
+    await pending
+    expect(store.loading).toBe(false)
+    expect(store.elements[0].id?.value).toBe('bob')
+  })
 })

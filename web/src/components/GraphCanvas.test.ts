@@ -1,11 +1,15 @@
 import { describe, expect, it, vi } from 'vitest'
 import { mount } from '@vue/test-utils'
-import { nextTick } from 'vue'
+import { nextTick, reactive } from 'vue'
 import GraphCanvas from './GraphCanvas.vue'
 import type { Edge, Vertex } from '../api/types'
 import { resolvedTheme } from '../theme'
 
-const mocks = vi.hoisted(() => ({ created: [] as any[], instances: [] as any[] }))
+const mocks = vi.hoisted(() => ({
+  created: [] as any[],
+  instances: [] as any[],
+  labelUpdates: [] as Array<{ id: string; field: string; value: unknown }>,
+}))
 const handlers: Record<string, (evt: any) => void> = {}
 
 vi.mock('cytoscape', () => {
@@ -23,10 +27,13 @@ vi.mock('cytoscape', () => {
       }),
       destroy: vi.fn(),
       elements: vi.fn(() => ({ unselect: vi.fn() })),
-      getElementById: vi.fn(() => ({
+      getElementById: vi.fn((id: string) => ({
         select: vi.fn(),
         addClass: vi.fn(),
         removeClass: vi.fn(),
+        data: vi.fn((field: string, value: unknown) => {
+          mocks.labelUpdates.push({ id, field, value })
+        }),
         length: 1,
         renderedPosition: vi.fn(() => ({ x: 100, y: 100 })),
         renderedHeight: vi.fn(() => 32),
@@ -421,5 +428,33 @@ describe('GraphCanvas', () => {
     expect(instance.destroy).not.toHaveBeenCalled()
     wrapper.unmount()
     resolvedTheme.value = 'light'
+  })
+
+  it('updates cytoscape node labels when reactive node props change without recreating', async () => {
+    mocks.created.length = 0
+    mocks.instances.length = 0
+    mocks.labelUpdates.length = 0
+    const nodes = reactive<Vertex[]>([
+      {
+        ...alice,
+        props: { name: [{ type: 'scalar', scalar: { kind: 'string', value: 'Alice' } }] },
+      },
+    ])
+    const wrapper = mount(GraphCanvas, {
+      props: { nodes, edges: [], selectedKey: null, layout: 'fcose' },
+    })
+    const instance = mocks.instances[0]
+
+    nodes[0].props = { name: [{ type: 'scalar', scalar: { kind: 'string', value: 'Alicia' } }] }
+    await nextTick()
+
+    expect(mocks.created).toHaveLength(1)
+    expect(instance.layout).not.toHaveBeenCalled()
+    expect(mocks.labelUpdates).toContainEqual({
+      id: 'string:alice',
+      field: 'label',
+      value: 'Alicia',
+    })
+    wrapper.unmount()
   })
 })

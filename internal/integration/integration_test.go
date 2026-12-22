@@ -697,6 +697,74 @@ func TestUpdateProperty(t *testing.T) {
 	})
 }
 
+func TestUpdatePropertyEditableKinds(t *testing.T) {
+	forEachServer(t, func(t *testing.T, conn *gremlin.Conn, fx fixture) {
+		ctx := context.Background()
+		id := gremlin.ID{Type: "string", Value: "__gv_edit_kinds__"}
+		cleanup := func() {
+			_, _ = conn.Query(ctx, gremlin.QueryRequest{Script: fmt.Sprintf("g.V('%s').drop().iterate()", id.Value)})
+		}
+		cleanup()
+		t.Cleanup(cleanup)
+		if _, err := conn.Query(ctx, gremlin.QueryRequest{
+			Script: fmt.Sprintf(`g.addV('gvperson').property(T.id,'%s').property('name','Before').next()`, id.Value),
+		}); err != nil {
+			t.Fatalf("seed kinds probe: %v", err)
+		}
+
+		cases := []struct {
+			key, kind string
+			value     any
+			wantKind  string
+			wantText  string
+		}{
+			{"string_literal", "string", `he said "hi" \ slash`, "string", `he said "hi" \ slash`},
+			{"int_value", "int", "42", "int", "42"},
+			{"long_value", "long", "9007199254740993", "long", "9007199254740993"},
+			{"double_value", "double", "32.5", "double", "32.5"},
+			{"bool_value", "bool", true, "bool", "true"},
+			{"date_value", "date", "2026-01-02T03:04:05Z", "date", "2026-01-02T03:04:05Z"},
+			{"uuid_value", "uuid", "6ba7b810-9dad-11d1-80b4-00c04fd430c8", "uuid", "6ba7b810-9dad-11d1-80b4-00c04fd430c8"},
+		}
+		for _, tc := range cases {
+			detail, err := conn.UpdateProperty(ctx, gremlin.PropertyUpdateRequest{
+				Kind: "vertex", ID: id, Key: tc.key, Cardinality: "single",
+				Values: []gremlin.PropertyValue{{Kind: tc.kind, Value: tc.value}},
+			})
+			if err != nil {
+				t.Fatalf("update %s: %v", tc.key, err)
+			}
+			props := detail.Vertex.Vertex.Props[tc.key]
+			if len(props) != 1 || props[0].Scalar == nil || props[0].Scalar.Kind != tc.wantKind || fmt.Sprint(props[0].Scalar.Value) != tc.wantText {
+				t.Fatalf("%s = %+v, want kind %s value %q", tc.key, props, tc.wantKind, tc.wantText)
+			}
+		}
+
+		for _, tc := range []struct {
+			key, kind, bad string
+		}{
+			{"date_value", "date", "not-a-date"},
+			{"uuid_value", "uuid", "not-a-uuid"},
+		} {
+			_, err := conn.UpdateProperty(ctx, gremlin.PropertyUpdateRequest{
+				Kind: "vertex", ID: id, Key: tc.key, Cardinality: "single",
+				Values: []gremlin.PropertyValue{{Kind: tc.kind, Value: tc.bad}},
+			})
+			if !errors.Is(err, gremlin.ErrInvalidPropertyUpdate) {
+				t.Fatalf("invalid %s err = %v, want ErrInvalidPropertyUpdate", tc.kind, err)
+			}
+			detail, err := conn.Element(ctx, gremlin.ElementRequest{Kind: "vertex", ID: id})
+			if err != nil {
+				t.Fatalf("read after invalid %s: %v", tc.kind, err)
+			}
+			props := detail.Vertex.Vertex.Props[tc.key]
+			if len(props) != 1 || props[0].Scalar == nil || props[0].Scalar.Kind != tc.kind {
+				t.Fatalf("invalid %s changed stored value: %+v", tc.kind, props)
+			}
+		}
+	})
+}
+
 func TestDialFailure(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()

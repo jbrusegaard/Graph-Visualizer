@@ -72,6 +72,9 @@ function editorLabel(key: string, index: number, part: 'type' | 'value'): string
 }
 
 function startEdit(key: string, vals: Value[]) {
+  if (props.saving) {
+    return
+  }
   const drafts = editableDrafts(vals)
   if (!drafts) {
     return
@@ -90,6 +93,9 @@ function cancelEdit() {
 }
 
 function submitEdit() {
+  if (props.saving) {
+    return
+  }
   const detail = props.detail
   if (!detail || !editingKey.value) {
     return
@@ -116,6 +122,12 @@ function submitEdit() {
   }
   localError.value = null
   emit('update-property', result.request)
+}
+
+function onTypeChange(draft: PropertyDraftValue) {
+  if (draft.type === 'boolean' && draft.value !== 'true' && draft.value !== 'false') {
+    draft.value = 'true'
+  }
 }
 
 watch(
@@ -178,6 +190,7 @@ function groupEdges(edges: EdgeWithNeighbor[]): { label: string; edges: EdgeWith
                   type="button"
                   class="prop-edit"
                   :aria-label="`Edit ${key}`"
+                  :disabled="saving"
                   @click="startEdit(key, vals)"
                 >
                   Edit
@@ -205,6 +218,7 @@ function groupEdges(edges: EdgeWithNeighbor[]): { label: string; edges: EdgeWith
                     class="editor-type mono"
                     :aria-label="editorLabel(key, i, 'type')"
                     :disabled="saving"
+                    @change="onTypeChange(draft)"
                   >
                     <option v-for="opt in typeOptions" :key="opt.value" :value="opt.value">
                       {{ opt.label }}
@@ -345,6 +359,7 @@ function groupEdges(edges: EdgeWithNeighbor[]): { label: string; edges: EdgeWith
                   type="button"
                   class="prop-edit"
                   :aria-label="`Edit ${key}`"
+                  :disabled="saving"
                   @click="startEdit(key, vals)"
                 >
                   Edit
@@ -357,6 +372,7 @@ function groupEdges(edges: EdgeWithNeighbor[]): { label: string; edges: EdgeWith
                     class="editor-type mono"
                     :aria-label="editorLabel(key, i, 'type')"
                     :disabled="saving"
+                    @change="onTypeChange(draft)"
                   >
                     <option v-for="opt in typeOptions" :key="opt.value" :value="opt.value">
                       {{ opt.label }}
@@ -613,6 +629,12 @@ function groupEdges(edges: EdgeWithNeighbor[]): { label: string; edges: EdgeWith
   color: var(--rust);
   text-decoration: underline;
   text-underline-offset: 2px;
+}
+
+.prop-edit:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+  text-decoration: none;
 }
 
 .prop-edit:focus-visible,

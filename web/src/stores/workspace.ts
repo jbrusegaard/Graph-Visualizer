@@ -163,7 +163,7 @@ export const useWorkspaceStore = defineStore('workspace', {
           }
         }
       } else if (this.source === 'browse') {
-        await useBrowseStore().loadPage(connId)
+        await useBrowseStore().refreshPage(connId)
       }
     },
     async ensureGraph(connId: string) {

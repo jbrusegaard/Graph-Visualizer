@@ -331,4 +331,33 @@ describe('workspace store', () => {
     expect(browse.elements[0].props?.name[0].scalar?.value).toBe('Alicia')
     expect(useGraphStore().nodes[0].props.name[0].scalar?.value).toBe('Alicia')
   })
+
+  it('propertyUpdated keeps browse view mounted while refreshing data', async () => {
+    vi.mocked(client.fetchElements).mockResolvedValue({
+      elements: [toValue(alice), toValue(bob)],
+      hasMore: false,
+    })
+    vi.mocked(client.fetchSubgraph).mockResolvedValue({ nodes: [alice, bob], edges: [k1] })
+    const ws = useWorkspaceStore()
+    await ws.runLabel('c1', 'vertex', 'gvperson', 'g')
+    const browse = useBrowseStore()
+    let resolve!: (result: { elements: Value[]; hasMore: boolean }) => void
+    vi.mocked(client.fetchElements).mockReturnValue(
+      new Promise((r) => {
+        resolve = r
+      }),
+    )
+    const updatedAlice: Vertex = { ...alice, props: { name: [s('string', 'Alicia')] } }
+    const detail: ElementDetail = {
+      kind: 'vertex',
+      vertex: { vertex: updatedAlice, outEdges: [], inEdges: [] },
+    }
+
+    const pending = ws.propertyUpdated('c1', detail)
+
+    expect(browse.loading).toBe(false)
+    resolve({ elements: [{ ...toValue(alice), props: updatedAlice.props }], hasMore: false })
+    await pending
+    expect(browse.loading).toBe(false)
+  })
 })

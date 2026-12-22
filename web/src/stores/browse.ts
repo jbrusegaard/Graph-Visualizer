@@ -53,11 +53,13 @@ export const useBrowseStore = defineStore('browse', {
       this.historyIndex = -1
       this.error = null
     },
-    async loadPage(connId: string, offset?: number, search?: string) {
+    async loadPage(connId: string, offset?: number, search?: string, background = false) {
       const requestedOffset = offset !== undefined ? offset : this.offset
       const requestedSearch = search !== undefined ? search : this.search
       const seq = ++this.loadSeq
-      this.loading = true
+      if (!background) {
+        this.loading = true
+      }
       this.error = null
       try {
         const res = await fetchElements(connId, {
@@ -84,6 +86,9 @@ export const useBrowseStore = defineStore('browse', {
           this.loading = false
         }
       }
+    },
+    async refreshPage(connId: string) {
+      await this.loadPage(connId, this.offset, this.search, true)
     },
     async applySearch(connId: string, text: string) {
       await this.loadPage(connId, 0, text.trim())

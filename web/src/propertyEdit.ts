@@ -25,8 +25,13 @@ export function draftFromScalar(scalar: Scalar | undefined): PropertyDraftValue 
     case 'int':
     case 'long':
       return { type: 'integer', value: text, originalKind: scalar.kind }
-    case 'double':
+    case 'double': {
+      const numeric = typeof scalar.value === 'number' ? scalar.value : Number(scalar.value)
+      if (!Number.isFinite(numeric)) {
+        return null
+      }
       return { type: 'decimal', value: text, originalKind: scalar.kind }
+    }
     case 'bool':
       return { type: 'boolean', value: scalar.value ? 'true' : 'false', originalKind: scalar.kind }
     case 'date':
