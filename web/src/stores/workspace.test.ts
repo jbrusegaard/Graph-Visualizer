@@ -5,7 +5,7 @@ import { useQueryStore } from './query'
 import { useBrowseStore } from './browse'
 import { useGraphStore } from './graph'
 import * as client from '../api/client'
-import type { Edge, QueryResult, Scalar, Value, Vertex } from '../api/types'
+import type { Edge, ElementDetail, QueryResult, Scalar, Value, Vertex } from '../api/types'
 
 vi.mock('../api/client', () => ({
   runQuery: vi.fn(),
@@ -261,5 +261,74 @@ describe('workspace store', () => {
     expect(useGraphStore().nodes).toEqual([])
     expect(useBrowseStore().selected).toBeNull()
     expect(useBrowseStore().elements).toEqual([])
+  })
+
+  it('propertyUpdated patches query results and graph without re-running the query', async () => {
+    vi.mocked(client.runQuery).mockResolvedValue({
+      results: [toValue(alice), toValue(bob)],
+      truncated: false,
+    })
+    const ws = useWorkspaceStore()
+    useQueryStore().script = 'g.V()'
+    await ws.runQuery('c1')
+    expect(client.runQuery).toHaveBeenCalledTimes(1)
+    expect(client.fetchSubgraph).toHaveBeenCalledTimes(1)
+    const updatedAlice: Vertex = { ...alice, props: { name: [s('string', 'Alicia')] } }
+    const updatedBob: Vertex = { ...bob, props: { name: [s('string', 'Robert')] } }
+    const updatedEdge: Edge = { ...k1, props: { weight: [s('double', 2.5)] } }
+    const detail: ElementDetail = {
+      kind: 'vertex',
+      vertex: {
+        vertex: updatedAlice,
+        outEdges: [{ edge: updatedEdge, other: updatedBob, dir: 'out' }],
+        inEdges: [],
+      },
+    }
+
+    await ws.propertyUpdated('c1', detail)
+
+    expect(client.runQuery).toHaveBeenCalledTimes(1)
+    expect(client.fetchSubgraph).toHaveBeenCalledTimes(1)
+    expect(useQueryStore().result?.results[0].props?.name[0].scalar?.value).toBe('Alicia')
+    expect(useGraphStore().nodes[0].props.name[0].scalar?.value).toBe('Alicia')
+    expect(useGraphStore().nodes[1].props.name[0].scalar?.value).toBe('Robert')
+    expect(useGraphStore().edges[0].props?.weight[0].scalar?.value).toBe(2.5)
+  })
+
+  it('propertyUpdated reloads the current browse page and patches graph without reseeding', async () => {
+    vi.mocked(client.fetchElements).mockResolvedValue({
+      elements: [toValue(alice), toValue(bob)],
+      hasMore: false,
+    })
+    vi.mocked(client.fetchSubgraph).mockResolvedValue({ nodes: [alice, bob], edges: [k1] })
+    const ws = useWorkspaceStore()
+    await ws.runLabel('c1', 'vertex', 'gvperson', 'g')
+    const browse = useBrowseStore()
+    browse.offset = 50
+    browse.search = 'Ali'
+    vi.mocked(client.fetchElements).mockClear()
+    vi.mocked(client.fetchElements).mockResolvedValue({
+      elements: [{ ...toValue(alice), props: { name: [s('string', 'Alicia')] } }],
+      hasMore: false,
+    })
+    vi.mocked(client.fetchSubgraph).mockClear()
+    const updatedAlice: Vertex = { ...alice, props: { name: [s('string', 'Alicia')] } }
+    const detail: ElementDetail = {
+      kind: 'vertex',
+      vertex: { vertex: updatedAlice, outEdges: [], inEdges: [] },
+    }
+
+    await ws.propertyUpdated('c1', detail)
+
+    expect(client.fetchElements).toHaveBeenCalledWith('c1', {
+      kind: 'vertex',
+      label: 'gvperson',
+      offset: 50,
+      limit: 50,
+      search: 'Ali',
+    })
+    expect(client.fetchSubgraph).not.toHaveBeenCalled()
+    expect(browse.elements[0].props?.name[0].scalar?.value).toBe('Alicia')
+    expect(useGraphStore().nodes[0].props.name[0].scalar?.value).toBe('Alicia')
   })
 })

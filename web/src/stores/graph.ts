@@ -1,6 +1,6 @@
 import { defineStore } from 'pinia'
 import { fetchNeighbors, fetchSubgraph } from '../api/client'
-import type { Edge, GremlinID, Value, Vertex } from '../api/types'
+import type { Edge, ElementDetail, GremlinID, Value, Vertex } from '../api/types'
 import { extractGraph } from '../graphExtract'
 import { idKey } from '../id'
 import type { GraphLayout } from '../graphModel'
@@ -192,6 +192,40 @@ export const useGraphStore = defineStore('graph', {
     },
     select(key: string | null) {
       this.selectedKey = key
+    },
+    applyDetail(detail: ElementDetail) {
+      const vertices: Vertex[] = []
+      const edges: Edge[] = []
+      if (detail.kind === 'vertex' && detail.vertex) {
+        vertices.push(detail.vertex.vertex)
+        for (const item of [...detail.vertex.outEdges, ...detail.vertex.inEdges]) {
+          edges.push(item.edge)
+          vertices.push(item.other)
+        }
+      } else if (detail.kind === 'edge' && detail.edge) {
+        edges.push(detail.edge.edge)
+        vertices.push(detail.edge.outV, detail.edge.inV)
+      }
+      if (vertices.length) {
+        const byKey = new Map(vertices.map((v) => [idKey(v.id), v]))
+        for (const node of this.nodes) {
+          const updated = byKey.get(idKey(node.id))
+          if (updated) {
+            node.label = updated.label
+            node.props = updated.props
+          }
+        }
+      }
+      if (edges.length) {
+        const byKey = new Map(edges.map((e) => [idKey(e.id), e]))
+        for (const edge of this.edges) {
+          const updated = byKey.get(idKey(edge.id))
+          if (updated) {
+            edge.label = updated.label
+            edge.props = updated.props ?? {}
+          }
+        }
+      }
     },
     reset() {
       this.seedSeq++
