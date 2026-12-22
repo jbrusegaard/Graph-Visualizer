@@ -83,4 +83,186 @@ describe('ElementDetail', () => {
     expect(block.text()).toContain('line one')
     expect(block.text()).toContain('line four')
   })
+
+  it('edits a single string property and emits a typed update', async () => {
+    const wrapper = mount(ElementDetail, { props: { detail, loading: false } })
+    await wrapper.get('button[aria-label="Edit name"]').trigger('click')
+    expect((wrapper.get('select[aria-label="name type"]').element as HTMLSelectElement).value).toBe('string')
+    await wrapper.get('textarea[aria-label="name value"]').setValue('Alicia')
+    await wrapper.get('form.prop-editor').trigger('submit')
+    expect(wrapper.emitted('update-property')).toEqual([
+      [
+        {
+          kind: 'vertex',
+          id: alice.id,
+          key: 'name',
+          cardinality: 'single',
+          values: [{ kind: 'string', value: 'Alicia' }],
+        },
+      ],
+    ])
+  })
+
+  it('keeps an int kind when editing an int property', async () => {
+    const ageDetail: ElementDetailData = {
+      kind: 'vertex',
+      vertex: {
+        vertex: {
+          ...alice,
+          props: { age: [s('int', '31')] },
+        },
+        outEdges: [],
+        inEdges: [],
+      },
+    }
+    const wrapper = mount(ElementDetail, { props: { detail: ageDetail, loading: false } })
+    await wrapper.get('button[aria-label="Edit age"]').trigger('click')
+    await wrapper.get('input[aria-label="age value"]').setValue('32')
+    await wrapper.get('form.prop-editor').trigger('submit')
+    expect(wrapper.emitted('update-property')).toEqual([
+      [
+        {
+          kind: 'vertex',
+          id: alice.id,
+          key: 'age',
+          cardinality: 'single',
+          values: [{ kind: 'int', value: '32' }],
+        },
+      ],
+    ])
+  })
+
+  it('uses long when changing a string property to Integer', async () => {
+    const wrapper = mount(ElementDetail, { props: { detail, loading: false } })
+    await wrapper.get('button[aria-label="Edit name"]').trigger('click')
+    await wrapper.get('select[aria-label="name type"]').setValue('integer')
+    await wrapper.get('input[aria-label="name value"]').setValue('32')
+    await wrapper.get('form.prop-editor').trigger('submit')
+    expect(wrapper.emitted('update-property')).toEqual([
+      [
+        {
+          kind: 'vertex',
+          id: alice.id,
+          key: 'name',
+          cardinality: 'single',
+          values: [{ kind: 'long', value: '32' }],
+        },
+      ],
+    ])
+  })
+
+  it('edits all values of a multi-valued property with Set/List cardinality', async () => {
+    const wrapper = mount(ElementDetail, { props: { detail, loading: false } })
+    await wrapper.get('button[aria-label="Edit tags"]').trigger('click')
+    expect(wrapper.findAll('.editor-value')).toHaveLength(2)
+    expect((wrapper.get('input[type="radio"][value="set"]').element as HTMLInputElement).checked).toBe(true)
+    await wrapper.get('input[type="radio"][value="list"]').setValue(true)
+    await wrapper.get('textarea[aria-label="tags value 2"]').setValue('gamma')
+    await wrapper.get('form.prop-editor').trigger('submit')
+    expect(wrapper.emitted('update-property')).toEqual([
+      [
+        {
+          kind: 'vertex',
+          id: alice.id,
+          key: 'tags',
+          cardinality: 'list',
+          values: [
+            { kind: 'string', value: 'alpha' },
+            { kind: 'string', value: 'gamma' },
+          ],
+        },
+      ],
+    ])
+  })
+
+  it('shows a validation error for an invalid integer and emits nothing', async () => {
+    const ageDetail: ElementDetailData = {
+      kind: 'vertex',
+      vertex: {
+        vertex: { ...alice, props: { age: [s('int', '31')] } },
+        outEdges: [],
+        inEdges: [],
+      },
+    }
+    const wrapper = mount(ElementDetail, { props: { detail: ageDetail, loading: false } })
+    await wrapper.get('button[aria-label="Edit age"]').trigger('click')
+    await wrapper.get('input[aria-label="age value"]').setValue('abc')
+    await wrapper.get('form.prop-editor').trigger('submit')
+    expect(wrapper.emitted('update-property')).toBeUndefined()
+    expect(wrapper.get('[role="alert"]').text()).toBe('Enter a whole number.')
+    expect(wrapper.find('form.prop-editor').exists()).toBe(true)
+  })
+
+  it('renders a server error and disables controls while saving', async () => {
+    const wrapper = mount(ElementDetail, {
+      props: { detail, loading: false, error: 'server rejected this value' },
+    })
+    await wrapper.get('button[aria-label="Edit name"]').trigger('click')
+    expect(wrapper.get('[role="alert"]').text()).toBe('server rejected this value')
+    expect(wrapper.find('form.prop-editor').exists()).toBe(true)
+    await wrapper.setProps({ saving: true })
+    const save = wrapper.findAll('form.prop-editor button').find((b) => b.text().includes('Saving'))
+    expect(save?.text()).toBe('Saving…')
+    expect(save?.attributes('disabled')).toBeDefined()
+    const cancel = wrapper.findAll('form.prop-editor button').find((b) => b.text() === 'Cancel')
+    expect(cancel?.attributes('disabled')).toBeDefined()
+  })
+
+  it('closes the editor when a new detail arrives', async () => {
+    const wrapper = mount(ElementDetail, { props: { detail, loading: false } })
+    await wrapper.get('button[aria-label="Edit name"]').trigger('click')
+    expect(wrapper.find('form.prop-editor').exists()).toBe(true)
+    const bobDetail: ElementDetailData = {
+      kind: 'vertex',
+      vertex: { vertex: bob, outEdges: [], inEdges: [] },
+    }
+    await wrapper.setProps({ detail: bobDetail })
+    expect(wrapper.find('form.prop-editor').exists()).toBe(false)
+  })
+
+  it('hides Edit for unsupported scalar kinds', () => {
+    const bigDetail: ElementDetailData = {
+      kind: 'vertex',
+      vertex: {
+        vertex: { ...alice, props: { big: [s('bigint', '12345678901234567890')] } },
+        outEdges: [],
+        inEdges: [],
+      },
+    }
+    const wrapper = mount(ElementDetail, { props: { detail: bigDetail, loading: false } })
+    expect(wrapper.find('button[aria-label="Edit big"]').exists()).toBe(false)
+    expect(wrapper.find('.prop-edit').exists()).toBe(false)
+  })
+
+  it('edits edge properties with single cardinality', async () => {
+    const edgeDetail: ElementDetailData = {
+      kind: 'edge',
+      edge: {
+        edge: {
+          id: { type: 'string', value: 'k1' },
+          label: 'gvknows',
+          outV: alice.id,
+          inV: bob.id,
+          props: { weight: [s('double', 0.5)] },
+        },
+        outV: alice,
+        inV: bob,
+      },
+    }
+    const wrapper = mount(ElementDetail, { props: { detail: edgeDetail, loading: false } })
+    await wrapper.get('button[aria-label="Edit weight"]').trigger('click')
+    await wrapper.get('input[aria-label="weight value"]').setValue('2.5')
+    await wrapper.get('form.prop-editor').trigger('submit')
+    expect(wrapper.emitted('update-property')).toEqual([
+      [
+        {
+          kind: 'edge',
+          id: { type: 'string', value: 'k1' },
+          key: 'weight',
+          cardinality: 'single',
+          values: [{ kind: 'double', value: '2.5' }],
+        },
+      ],
+    ])
+  })
 })

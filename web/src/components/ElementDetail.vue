@@ -1,16 +1,127 @@
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, ref, watch } from 'vue'
 import ValueView from './ValueView.vue'
 import { displayName } from '../display'
 import { idKey } from '../id'
-import type { EdgeWithNeighbor, ElementDetail, GremlinID } from '../api/types'
+import {
+  buildPropertyUpdate,
+  draftFromScalar,
+  type EditableType,
+  type PropertyDraftValue,
+} from '../propertyEdit'
+import type {
+  EdgeWithNeighbor,
+  ElementDetail,
+  GremlinID,
+  PropertyCardinality,
+  PropertyUpdateRequest,
+  Value,
+} from '../api/types'
 
-const props = defineProps<{ detail: ElementDetail | null; loading: boolean }>()
+const props = defineProps<{
+  detail: ElementDetail | null
+  loading: boolean
+  saving?: boolean
+  error?: string | null
+}>()
 
-const emit = defineEmits<{ (e: 'navigate', payload: { kind: 'vertex' | 'edge'; id: GremlinID }): void }>()
+const emit = defineEmits<{
+  (e: 'navigate', payload: { kind: 'vertex' | 'edge'; id: GremlinID }): void
+  (e: 'update-property', payload: PropertyUpdateRequest): void
+}>()
 
 const vertex = computed(() => (props.detail?.kind === 'vertex' ? (props.detail.vertex ?? null) : null))
 const edge = computed(() => (props.detail?.kind === 'edge' ? (props.detail.edge ?? null) : null))
+
+const typeOptions: { value: EditableType; label: string }[] = [
+  { value: 'string', label: 'String' },
+  { value: 'integer', label: 'Integer' },
+  { value: 'decimal', label: 'Decimal' },
+  { value: 'boolean', label: 'Boolean' },
+  { value: 'date', label: 'Date' },
+  { value: 'uuid', label: 'UUID' },
+]
+
+const editingKey = ref<string | null>(null)
+const editingCardinality = ref<PropertyCardinality>('single')
+const editingValues = ref<PropertyDraftValue[]>([])
+const localError = ref<string | null>(null)
+const editError = computed(() => localError.value || props.error || null)
+
+function editableDrafts(vals: Value[]): PropertyDraftValue[] | null {
+  const drafts: PropertyDraftValue[] = []
+  for (const value of vals) {
+    if (value.type !== 'scalar' || !value.scalar) {
+      return null
+    }
+    const draft = draftFromScalar(value.scalar)
+    if (!draft) {
+      return null
+    }
+    drafts.push(draft)
+  }
+  return drafts.length ? drafts : null
+}
+
+function canEdit(vals: Value[]): boolean {
+  return editableDrafts(vals) !== null
+}
+
+function editorLabel(key: string, index: number, part: 'type' | 'value'): string {
+  return editingValues.value.length > 1 ? `${key} ${part} ${index + 1}` : `${key} ${part}`
+}
+
+function startEdit(key: string, vals: Value[]) {
+  const drafts = editableDrafts(vals)
+  if (!drafts) {
+    return
+  }
+  editingKey.value = key
+  editingValues.value = drafts
+  editingCardinality.value = props.detail?.kind === 'edge' || drafts.length === 1 ? 'single' : 'set'
+  localError.value = null
+}
+
+function cancelEdit() {
+  editingKey.value = null
+  editingValues.value = []
+  editingCardinality.value = 'single'
+  localError.value = null
+}
+
+function submitEdit() {
+  const detail = props.detail
+  if (!detail || !editingKey.value) {
+    return
+  }
+  const id =
+    detail.kind === 'vertex' ? detail.vertex?.vertex.id : detail.edge?.edge.id
+  if (!id) {
+    return
+  }
+  const cardinality =
+    detail.kind === 'edge' || editingValues.value.length === 1
+      ? 'single'
+      : editingCardinality.value
+  const result = buildPropertyUpdate(
+    detail.kind,
+    id,
+    editingKey.value,
+    cardinality,
+    editingValues.value,
+  )
+  if ('error' in result) {
+    localError.value = result.error
+    return
+  }
+  localError.value = null
+  emit('update-property', result.request)
+}
+
+watch(
+  () => props.detail,
+  () => cancelEdit(),
+)
 
 function groupEdges(edges: EdgeWithNeighbor[]): { label: string; edges: EdgeWithNeighbor[] }[] {
   const groups = new Map<string, EdgeWithNeighbor[]>()
@@ -50,12 +161,92 @@ function groupEdges(edges: EdgeWithNeighbor[]): { label: string; edges: EdgeWith
         </div>
         <p v-if="!Object.keys(vertex.vertex.props).length" class="hint">No properties</p>
         <dl v-else class="props">
-          <div v-for="(vals, key) in vertex.vertex.props" :key="key" class="prop-row">
+          <div
+            v-for="(vals, key) in vertex.vertex.props"
+            :key="key"
+            class="prop-row"
+            :class="{ 'prop-row-editing': editingKey === key }"
+          >
             <dt class="mono">{{ key }}</dt>
             <dd>
-              <span v-for="(v, i) in vals" :key="i" class="prop-value">
-                <ValueView :value="v" @navigate="(p) => emit('navigate', p)" />
-              </span>
+              <template v-if="editingKey !== key">
+                <span v-for="(v, i) in vals" :key="i" class="prop-value">
+                  <ValueView :value="v" @navigate="(p) => emit('navigate', p)" />
+                </span>
+                <button
+                  v-if="canEdit(vals)"
+                  type="button"
+                  class="prop-edit"
+                  :aria-label="`Edit ${key}`"
+                  @click="startEdit(key, vals)"
+                >
+                  Edit
+                </button>
+              </template>
+              <form v-else class="prop-editor" @submit.prevent="submitEdit">
+                <div
+                  v-if="editingValues.length > 1"
+                  class="cardinality"
+                  role="radiogroup"
+                  :aria-label="`${key} cardinality`"
+                >
+                  <label class="cardinality-option">
+                    <input v-model="editingCardinality" type="radio" value="set" :disabled="saving" />
+                    Set
+                  </label>
+                  <label class="cardinality-option">
+                    <input v-model="editingCardinality" type="radio" value="list" :disabled="saving" />
+                    List
+                  </label>
+                </div>
+                <div v-for="(draft, i) in editingValues" :key="i" class="editor-value">
+                  <select
+                    v-model="draft.type"
+                    class="editor-type mono"
+                    :aria-label="editorLabel(key, i, 'type')"
+                    :disabled="saving"
+                  >
+                    <option v-for="opt in typeOptions" :key="opt.value" :value="opt.value">
+                      {{ opt.label }}
+                    </option>
+                  </select>
+                  <select
+                    v-if="draft.type === 'boolean'"
+                    v-model="draft.value"
+                    class="editor-input mono"
+                    :aria-label="editorLabel(key, i, 'value')"
+                    :disabled="saving"
+                  >
+                    <option value="true">true</option>
+                    <option value="false">false</option>
+                  </select>
+                  <textarea
+                    v-else-if="draft.type === 'string'"
+                    v-model="draft.value"
+                    class="editor-input editor-textarea mono"
+                    rows="2"
+                    :aria-label="editorLabel(key, i, 'value')"
+                    :disabled="saving"
+                  />
+                  <input
+                    v-else
+                    v-model="draft.value"
+                    type="text"
+                    class="editor-input mono"
+                    :aria-label="editorLabel(key, i, 'value')"
+                    :disabled="saving"
+                  />
+                </div>
+                <p v-if="editError" class="edit-error" role="alert">{{ editError }}</p>
+                <div class="editor-actions">
+                  <button type="submit" class="btn editor-save" :disabled="saving">
+                    {{ saving ? 'Saving…' : 'Save' }}
+                  </button>
+                  <button type="button" class="btn editor-cancel" :disabled="saving" @click="cancelEdit">
+                    Cancel
+                  </button>
+                </div>
+              </form>
             </dd>
           </div>
         </dl>
@@ -137,12 +328,77 @@ function groupEdges(edges: EdgeWithNeighbor[]): { label: string; edges: EdgeWith
         </div>
         <p v-if="!edge.edge.props || !Object.keys(edge.edge.props).length" class="hint">No properties</p>
         <dl v-else class="props">
-          <div v-for="(vals, key) in edge.edge.props" :key="key" class="prop-row">
+          <div
+            v-for="(vals, key) in edge.edge.props"
+            :key="key"
+            class="prop-row"
+            :class="{ 'prop-row-editing': editingKey === key }"
+          >
             <dt class="mono">{{ key }}</dt>
             <dd>
-              <span v-for="(v, i) in vals" :key="i" class="prop-value">
-                <ValueView :value="v" @navigate="(p) => emit('navigate', p)" />
-              </span>
+              <template v-if="editingKey !== key">
+                <span v-for="(v, i) in vals" :key="i" class="prop-value">
+                  <ValueView :value="v" @navigate="(p) => emit('navigate', p)" />
+                </span>
+                <button
+                  v-if="canEdit(vals)"
+                  type="button"
+                  class="prop-edit"
+                  :aria-label="`Edit ${key}`"
+                  @click="startEdit(key, vals)"
+                >
+                  Edit
+                </button>
+              </template>
+              <form v-else class="prop-editor" @submit.prevent="submitEdit">
+                <div v-for="(draft, i) in editingValues" :key="i" class="editor-value">
+                  <select
+                    v-model="draft.type"
+                    class="editor-type mono"
+                    :aria-label="editorLabel(key, i, 'type')"
+                    :disabled="saving"
+                  >
+                    <option v-for="opt in typeOptions" :key="opt.value" :value="opt.value">
+                      {{ opt.label }}
+                    </option>
+                  </select>
+                  <select
+                    v-if="draft.type === 'boolean'"
+                    v-model="draft.value"
+                    class="editor-input mono"
+                    :aria-label="editorLabel(key, i, 'value')"
+                    :disabled="saving"
+                  >
+                    <option value="true">true</option>
+                    <option value="false">false</option>
+                  </select>
+                  <textarea
+                    v-else-if="draft.type === 'string'"
+                    v-model="draft.value"
+                    class="editor-input editor-textarea mono"
+                    rows="2"
+                    :aria-label="editorLabel(key, i, 'value')"
+                    :disabled="saving"
+                  />
+                  <input
+                    v-else
+                    v-model="draft.value"
+                    type="text"
+                    class="editor-input mono"
+                    :aria-label="editorLabel(key, i, 'value')"
+                    :disabled="saving"
+                  />
+                </div>
+                <p v-if="editError" class="edit-error" role="alert">{{ editError }}</p>
+                <div class="editor-actions">
+                  <button type="submit" class="btn editor-save" :disabled="saving">
+                    {{ saving ? 'Saving…' : 'Save' }}
+                  </button>
+                  <button type="button" class="btn editor-cancel" :disabled="saving" @click="cancelEdit">
+                    Cancel
+                  </button>
+                </div>
+              </form>
             </dd>
           </div>
         </dl>
@@ -181,7 +437,7 @@ function groupEdges(edges: EdgeWithNeighbor[]): { label: string; edges: EdgeWith
       </section>
     </template>
     <p v-if="detail && !loading" class="detail-safety">
-      <b>Browse is read-only.</b> The query editor can mutate this graph immediately.
+      <b>Changes apply immediately.</b> Property edits cannot be undone.
     </p>
   </aside>
 </template>
@@ -337,6 +593,111 @@ function groupEdges(edges: EdgeWithNeighbor[]): { label: string; edges: EdgeWith
 
 .props dd :deep(.string-block.detail) {
   width: 100%;
+}
+
+.prop-row-editing {
+  align-items: start;
+}
+
+.prop-edit {
+  flex: none;
+  padding: 1px 2px;
+  border: 0;
+  background: transparent;
+  color: var(--accent);
+  cursor: pointer;
+  font: 600 9px/1.5 var(--font-sans);
+}
+
+.prop-edit:hover {
+  color: var(--rust);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.prop-edit:focus-visible,
+.editor-actions .btn:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 1px;
+}
+
+.prop-editor {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  width: 100%;
+  min-width: 0;
+  font-weight: 400;
+}
+
+.cardinality {
+  display: flex;
+  gap: 10px;
+  color: var(--fg-muted);
+  font: 600 9px/1.4 var(--font-mono);
+}
+
+.cardinality-option {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  cursor: pointer;
+}
+
+.editor-value {
+  display: grid;
+  grid-template-columns: 78px minmax(0, 1fr);
+  gap: 5px;
+  align-items: start;
+  min-width: 0;
+}
+
+.editor-type,
+.editor-input {
+  min-width: 0;
+  width: 100%;
+  box-sizing: border-box;
+  padding: 3px 5px;
+  border: 1px solid var(--border);
+  border-radius: 2px;
+  background: var(--bg-panel);
+  color: var(--fg);
+  font-size: 10px;
+  line-height: 1.35;
+}
+
+.editor-type:focus,
+.editor-input:focus {
+  outline: 2px solid var(--focus);
+  outline-offset: -1px;
+}
+
+.editor-type:disabled,
+.editor-input:disabled {
+  opacity: 0.6;
+}
+
+.editor-textarea {
+  resize: vertical;
+  min-height: 44px;
+  font-family: var(--font-mono);
+}
+
+.edit-error {
+  margin: 0;
+  color: var(--warn);
+  font-size: 10px;
+  line-height: 1.4;
+}
+
+.editor-actions {
+  display: flex;
+  gap: 6px;
+}
+
+.editor-actions .btn {
+  padding: 2px 8px;
+  font-size: 10px;
 }
 
 .edge-group {

@@ -12,7 +12,7 @@ import GraphCanvas from './GraphCanvas.vue'
 import QueryResultTable from './QueryResultTable.vue'
 import ElementTable from './ElementTable.vue'
 import ElementDetail from './ElementDetail.vue'
-import type { Edge, GremlinID, Value, Vertex } from '../api/types'
+import type { Edge, GremlinID, PropertyUpdateRequest, Value, Vertex } from '../api/types'
 
 const connections = useConnectionsStore()
 const schema = useSchemaStore()
@@ -156,6 +156,17 @@ function back() {
 function forward() {
   if (connId.value) {
     void browse.forward(connId.value)
+  }
+}
+
+async function onUpdateProperty(update: PropertyUpdateRequest) {
+  const id = connId.value
+  if (!id) {
+    return
+  }
+  const detail = await browse.updateProperty(id, update)
+  if (detail) {
+    await workspace.propertyUpdated(id, detail)
   }
 }
 </script>
@@ -344,7 +355,10 @@ function forward() {
           <ElementDetail
             :detail="browse.detail"
             :loading="browse.detailLoading"
+            :saving="browse.propertySaving"
+            :error="browse.propertyError"
             @navigate="onNavigate"
+            @update-property="onUpdateProperty"
           />
         </div>
       </div>
