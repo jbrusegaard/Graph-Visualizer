@@ -1,6 +1,6 @@
 import { defineStore } from 'pinia'
-import { fetchElement, fetchElements } from '../api/client'
-import type { ElementDetail, GremlinID, Value } from '../api/types'
+import { fetchElement, fetchElements, updateProperty as submitPropertyUpdate } from '../api/client'
+import type { ElementDetail, GremlinID, PropertyUpdateRequest, Value } from '../api/types'
 
 export type BrowseSelection = { kind: 'vertex' | 'edge'; id: GremlinID; label?: string }
 
@@ -22,6 +22,8 @@ export const useBrowseStore = defineStore('browse', {
     selected: null as BrowseSelection | null,
     detail: null as ElementDetail | null,
     detailLoading: false,
+    propertySaving: false,
+    propertyError: null as string | null,
     history: [] as BrowseSelection[],
     historyIndex: -1,
     loadSeq: 0,
@@ -45,15 +47,19 @@ export const useBrowseStore = defineStore('browse', {
       this.selected = null
       this.detail = null
       this.detailLoading = false
+      this.propertySaving = false
+      this.propertyError = null
       this.history = []
       this.historyIndex = -1
       this.error = null
     },
-    async loadPage(connId: string, offset?: number, search?: string) {
+    async loadPage(connId: string, offset?: number, search?: string, background = false) {
       const requestedOffset = offset !== undefined ? offset : this.offset
       const requestedSearch = search !== undefined ? search : this.search
       const seq = ++this.loadSeq
-      this.loading = true
+      if (!background) {
+        this.loading = true
+      }
       this.error = null
       try {
         const res = await fetchElements(connId, {
@@ -81,6 +87,9 @@ export const useBrowseStore = defineStore('browse', {
         }
       }
     },
+    async refreshPage(connId: string) {
+      await this.loadPage(connId, this.offset, this.search, true)
+    },
     async applySearch(connId: string, text: string) {
       await this.loadPage(connId, 0, text.trim())
     },
@@ -88,6 +97,8 @@ export const useBrowseStore = defineStore('browse', {
       const seq = ++this.selectionSeq
       this.selected = { kind, id, label }
       this.detailLoading = true
+      this.propertySaving = false
+      this.propertyError = null
       this.error = null
       try {
         const detail = await fetchElement(connId, { kind, id })
@@ -121,6 +132,8 @@ export const useBrowseStore = defineStore('browse', {
       const seq = ++this.selectionSeq
       this.selected = entry
       this.detailLoading = true
+      this.propertySaving = false
+      this.propertyError = null
       this.error = null
       try {
         const detail = await fetchElement(connId, { kind: entry.kind, id: entry.id })
@@ -137,6 +150,31 @@ export const useBrowseStore = defineStore('browse', {
       } finally {
         if (seq === this.selectionSeq) {
           this.detailLoading = false
+        }
+      }
+    },
+    async updateProperty(
+      connId: string,
+      update: PropertyUpdateRequest,
+    ): Promise<ElementDetail | null> {
+      const seq = this.selectionSeq
+      this.propertySaving = true
+      this.propertyError = null
+      try {
+        const detail = await submitPropertyUpdate(connId, update)
+        if (seq !== this.selectionSeq) {
+          return null
+        }
+        this.detail = detail
+        return detail
+      } catch (err) {
+        if (seq === this.selectionSeq) {
+          this.propertyError = err instanceof Error ? err.message : String(err)
+        }
+        return null
+      } finally {
+        if (seq === this.selectionSeq) {
+          this.propertySaving = false
         }
       }
     },
@@ -165,6 +203,8 @@ export const useBrowseStore = defineStore('browse', {
       this.selected = null
       this.detail = null
       this.detailLoading = false
+      this.propertySaving = false
+      this.propertyError = null
       this.history = []
       this.historyIndex = -1
       this.error = null

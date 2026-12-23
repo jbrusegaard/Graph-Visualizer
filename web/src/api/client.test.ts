@@ -6,6 +6,7 @@ import {
   fetchElements,
   fetchSchema,
   runQuery,
+  updateProperty,
 } from './client'
 
 function jsonResponse(body: unknown, status = 200) {
@@ -79,6 +80,23 @@ describe('api client', () => {
     const [url, init] = fetchMock.mock.calls[0]
     expect(url).toBe('/api/connections/c1/query')
     expect(JSON.parse(init.body)).toEqual({ script: 'g.V()', maxResults: 10 })
+  })
+
+  it('updateProperty posts the typed update to the element property endpoint', async () => {
+    const fetchMock = vi.fn().mockResolvedValue(jsonResponse({ kind: 'vertex' }))
+    vi.stubGlobal('fetch', fetchMock)
+    const req = {
+      kind: 'vertex' as const,
+      id: { type: 'string' as const, value: 'alice' },
+      key: 'name',
+      cardinality: 'single' as const,
+      values: [{ kind: 'string' as const, value: 'Alicia' }],
+    }
+    await updateProperty('c1', req)
+    const [url, init] = fetchMock.mock.calls[0]
+    expect(url).toBe('/api/connections/c1/element/property')
+    expect(init.method).toBe('POST')
+    expect(JSON.parse(init.body)).toEqual(req)
   })
 
   it('closeConnectionOnUnload sends a beacon to the close endpoint', () => {

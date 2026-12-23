@@ -41,6 +41,11 @@ const overlayTick = ref(0)
 const MAX_FIT_ZOOM = 1.25
 const NODE_LABEL_FONT = 11
 const visibleNodes = computed(() => visibleGraphNodes(props.nodes))
+const labelSignature = computed(() =>
+  props.nodes
+    .map((node) => `${idKey(node.id)}:${graphLabel(displayName(node.props, node.id))}`)
+    .join('\n'),
+)
 
 function bumpOverlay() {
   overlayTick.value++
@@ -234,6 +239,20 @@ function syncShowLabels() {
   }
 }
 
+function syncLabels() {
+  if (!cy) {
+    return
+  }
+  for (const node of visibleNodes.value) {
+    const key = idKey(node.id)
+    const vertex = nodeByKey.get(key)
+    if (vertex) {
+      cy.getElementById(key).data('label', graphLabel(displayName(vertex.props, vertex.id)))
+    }
+  }
+  bumpOverlay()
+}
+
 function createCy() {
   const el = container.value
   if (!el) {
@@ -354,6 +373,7 @@ watch(
     bumpOverlay()
   },
 )
+watch(labelSignature, syncLabels)
 watch(resolvedTheme, () => {
   updateElementColors()
   cy?.style(buildStyles())

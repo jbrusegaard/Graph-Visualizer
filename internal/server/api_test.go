@@ -28,6 +28,11 @@ type fakeBackend struct {
 	elementResult gremlin.ElementDetail
 	elementErr    error
 
+	updateReq    gremlin.PropertyUpdateRequest
+	updateResult gremlin.ElementDetail
+	updateErr    error
+	updateCalled bool
+
 	neighborsResult gremlin.Subgraph
 	neighborsReq    gremlin.NeighborsRequest
 	neighborsCalled bool
@@ -55,6 +60,12 @@ func (f *fakeBackend) Elements(_ context.Context, req gremlin.ElementsRequest) (
 
 func (f *fakeBackend) Element(_ context.Context, req gremlin.ElementRequest) (gremlin.ElementDetail, error) {
 	return f.elementResult, f.elementErr
+}
+
+func (f *fakeBackend) UpdateProperty(_ context.Context, req gremlin.PropertyUpdateRequest) (gremlin.ElementDetail, error) {
+	f.updateReq = req
+	f.updateCalled = true
+	return f.updateResult, f.updateErr
 }
 
 func (f *fakeBackend) Neighbors(_ context.Context, req gremlin.NeighborsRequest) (gremlin.Subgraph, error) {
@@ -274,6 +285,91 @@ func TestElementNotFoundIs404(t *testing.T) {
 	}
 }
 
+func TestUpdatePropertyForwardsRequestAndReturnsDetail(t *testing.T) {
+	env := newTestEnv(t)
+	id := env.connect(t)
+	updated := gremlin.ElementDetail{
+		Kind: "vertex",
+		Vertex: &gremlin.VertexDetail{
+			Vertex: gremlin.Vertex{
+				ID:    gremlin.ID{Type: "string", Value: "alice"},
+				Label: "gvperson",
+				Props: map[string][]gremlin.Value{
+					"name": {gremlin.Value{Type: "scalar", Scalar: &gremlin.Scalar{Kind: "string", Value: "Alicia"}}},
+				},
+			},
+			OutEdges: []gremlin.EdgeWithNeighbor{},
+			InEdges:  []gremlin.EdgeWithNeighbor{},
+		},
+	}
+	env.backend.updateResult = updated
+	body := map[string]any{
+		"kind":        "vertex",
+		"id":          map[string]string{"type": "string", "value": "alice"},
+		"key":         "tags",
+		"cardinality": "set",
+		"values": []map[string]any{
+			{"kind": "string", "value": "gamma"},
+			{"kind": "string", "value": "delta"},
+		},
+	}
+	rec := env.do(t, http.MethodPost, "/api/connections/"+id+"/element/property", testHost, "", body)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status = %d body = %s", rec.Code, rec.Body.String())
+	}
+	if !env.backend.updateCalled {
+		t.Fatal("UpdateProperty was not called")
+	}
+	req := env.backend.updateReq
+	if req.Kind != "vertex" || req.ID != (gremlin.ID{Type: "string", Value: "alice"}) ||
+		req.Key != "tags" || req.Cardinality != "set" || len(req.Values) != 2 ||
+		req.Values[0].Kind != "string" || req.Values[0].Value != "gamma" ||
+		req.Values[1].Kind != "string" || req.Values[1].Value != "delta" {
+		t.Fatalf("request = %+v", req)
+	}
+	var got gremlin.ElementDetail
+	if err := json.Unmarshal(rec.Body.Bytes(), &got); err != nil {
+		t.Fatalf("decode response: %v", err)
+	}
+	if got.Kind != "vertex" || got.Vertex == nil || len(got.Vertex.Vertex.Props["name"]) != 1 ||
+		got.Vertex.Vertex.Props["name"][0].Scalar.Value != "Alicia" {
+		t.Fatalf("detail = %+v", got)
+	}
+}
+
+func TestUpdatePropertyMapsErrors(t *testing.T) {
+	env := newTestEnv(t)
+	id := env.connect(t)
+	valid := map[string]any{
+		"kind":        "vertex",
+		"id":          map[string]string{"type": "string", "value": "alice"},
+		"key":         "name",
+		"cardinality": "single",
+		"values":      []map[string]any{{"kind": "string", "value": "x"}},
+	}
+	for _, tc := range []struct {
+		name       string
+		err        error
+		wantStatus int
+		wantBody   string
+	}{
+		{"invalid", gremlin.ErrInvalidPropertyUpdate, http.StatusBadRequest, "invalid property update"},
+		{"missing", gremlin.ErrNotFound, http.StatusNotFound, "element not found"},
+		{"backend", errors.New("mutation boom"), http.StatusBadGateway, "mutation boom"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			env.backend.updateErr = tc.err
+			rec := env.do(t, http.MethodPost, "/api/connections/"+id+"/element/property", testHost, "", valid)
+			if rec.Code != tc.wantStatus {
+				t.Fatalf("status = %d, want %d; body = %s", rec.Code, tc.wantStatus, rec.Body.String())
+			}
+			if !strings.Contains(rec.Body.String(), tc.wantBody) {
+				t.Fatalf("body = %s, want %q", rec.Body.String(), tc.wantBody)
+			}
+		})
+	}
+}
+
 func TestNeighborsAndSubgraphValidate(t *testing.T) {
 	env := newTestEnv(t)
 	id := env.connect(t)
@@ -457,6 +553,7 @@ func TestUnknownConnectionIs404(t *testing.T) {
 		{http.MethodGet, "/api/connections/nope/schema"},
 		{http.MethodPost, "/api/connections/nope/close"},
 		{http.MethodPost, "/api/connections/nope/elements"},
+		{http.MethodPost, "/api/connections/nope/element/property"},
 		{http.MethodPost, "/api/connections/nope/query"},
 	} {
 		rec := env.do(t, tc.method, tc.path, testHost, "", map[string]any{"script": "g.V()"})

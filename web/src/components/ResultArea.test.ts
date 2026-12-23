@@ -42,6 +42,7 @@ vi.mock('../api/client', () => ({
   fetchElements: vi.fn(),
   fetchSubgraph: vi.fn(),
   fetchElement: vi.fn(),
+  updateProperty: vi.fn(),
 }))
 
 const s = (kind: Scalar['kind'], value: unknown): Value => ({ type: 'scalar', scalar: { kind, value } })
@@ -171,6 +172,80 @@ describe('ResultArea', () => {
     expect(client.fetchElements).toHaveBeenLastCalledWith('c1', {
       kind: 'vertex', label: 'gvperson', offset: 50, limit: 50, search: 'Ali',
     })
+  })
+
+  it('saves a property edit from the detail pane and refreshes browse data', async () => {
+    const updatedAlice: Vertex = {
+      ...alice,
+      props: { name: [s('string', 'Alicia')] },
+    }
+    vi.mocked(client.fetchElements)
+      .mockResolvedValueOnce({ elements: [toValue(alice), toValue(bob)], hasMore: true })
+      .mockResolvedValueOnce({ elements: [toValue(updatedAlice), toValue(bob)], hasMore: true })
+    vi.mocked(client.fetchSubgraph).mockResolvedValue({ nodes: [alice, bob], edges: [k1] })
+    vi.mocked(client.fetchElement).mockResolvedValue({
+      kind: 'vertex',
+      vertex: { vertex: alice, outEdges: [], inEdges: [] },
+    })
+    vi.mocked(client.updateProperty).mockResolvedValue({
+      kind: 'vertex',
+      vertex: { vertex: updatedAlice, outEdges: [], inEdges: [] },
+    })
+    const wrapper = mount(ResultArea)
+    await useWorkspaceStore().runLabel('c1', 'vertex', 'gvperson', 'g')
+    await flushPromises()
+    await wrapper.findAll('.view-toggle button').find((b) => b.text() === 'Table')!.trigger('click')
+    await flushPromises()
+    await wrapper.findAll('.element-table tbody tr')[0].trigger('click')
+    await flushPromises()
+
+    await wrapper.get('button[aria-label="Edit name"]').trigger('click')
+    await wrapper.get('textarea[aria-label="name value"]').setValue('Alicia')
+    await wrapper.get('form.prop-editor').trigger('submit')
+    await flushPromises()
+
+    expect(client.updateProperty).toHaveBeenCalledWith('c1', {
+      kind: 'vertex',
+      id: alice.id,
+      key: 'name',
+      cardinality: 'single',
+      values: [{ kind: 'string', value: 'Alicia' }],
+    })
+    expect(wrapper.find('.detail').text()).toContain('Alicia')
+    expect(client.fetchElements).toHaveBeenCalledTimes(2)
+    expect(client.fetchElements).toHaveBeenLastCalledWith('c1', {
+      kind: 'vertex',
+      label: 'gvperson',
+      offset: 0,
+      limit: 50,
+      search: undefined,
+    })
+    expect(wrapper.findAll('.element-table tbody tr')[0].text()).toContain('Alicia')
+  })
+
+  it('shows an inline error and keeps the editor open when a property update is rejected', async () => {
+    vi.mocked(client.fetchElements).mockResolvedValue({ elements: [toValue(alice)], hasMore: false })
+    vi.mocked(client.fetchSubgraph).mockResolvedValue({ nodes: [alice], edges: [] })
+    vi.mocked(client.fetchElement).mockResolvedValue({
+      kind: 'vertex',
+      vertex: { vertex: alice, outEdges: [], inEdges: [] },
+    })
+    vi.mocked(client.updateProperty).mockRejectedValue(new Error('invalid property update: nope'))
+    const wrapper = mount(ResultArea)
+    await useWorkspaceStore().runLabel('c1', 'vertex', 'gvperson', 'g')
+    await flushPromises()
+    await wrapper.findAll('.view-toggle button').find((b) => b.text() === 'Table')!.trigger('click')
+    await flushPromises()
+    await wrapper.findAll('.element-table tbody tr')[0].trigger('click')
+    await flushPromises()
+    await wrapper.get('button[aria-label="Edit name"]').trigger('click')
+    await wrapper.get('textarea[aria-label="name value"]').setValue('Alicia')
+    await wrapper.get('form.prop-editor').trigger('submit')
+    await flushPromises()
+
+    expect(wrapper.get('.edit-error').text()).toBe('invalid property update: nope')
+    expect(wrapper.find('form.prop-editor').exists()).toBe(true)
+    expect(client.fetchElements).toHaveBeenCalledTimes(1)
   })
 
   it('shows a graph warning when subgraph enrichment fails', async () => {

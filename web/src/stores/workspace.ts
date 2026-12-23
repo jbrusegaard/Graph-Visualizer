@@ -1,6 +1,7 @@
 import { defineStore } from 'pinia'
 import { runQuery as submitQuery } from '../api/client'
-import type { QueryResult, Value } from '../api/types'
+import type { ElementDetail, QueryResult, Value } from '../api/types'
+import { patchElementValue } from '../elementPatch'
 import { extractGraph } from '../graphExtract'
 import { labelScript } from '../queryScripts'
 import { useBrowseStore } from './browse'
@@ -149,6 +150,20 @@ export const useWorkspaceStore = defineStore('workspace', {
       }
       if (view === 'graph' && connId) {
         await this.ensureGraph(connId)
+      }
+    },
+    async propertyUpdated(connId: string, detail: ElementDetail) {
+      useGraphStore().applyDetail(detail)
+      if (this.source === 'query') {
+        const query = useQueryStore()
+        if (query.result) {
+          query.result = {
+            ...query.result,
+            results: query.result.results.map((value) => patchElementValue(value, detail)),
+          }
+        }
+      } else if (this.source === 'browse') {
+        await useBrowseStore().refreshPage(connId)
       }
     },
     async ensureGraph(connId: string) {

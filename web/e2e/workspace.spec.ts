@@ -118,3 +118,31 @@ test('query graph selection syncs with the table and expands neighbors', async (
   })
   expect(bobSelected).toBe(true)
 })
+
+test('edits a property from the detail pane and refreshes the table and graph', async ({ page }) => {
+  const id = '__e2e_edit_probe__'
+  await connect(page)
+  try {
+    await runScript(
+      page,
+      `g.V('${id}').drop().iterate(); g.addV('gve2eprobe').property(T.id, '${id}').property('name', 'Editable').next()`,
+    )
+    await runScript(page, `g.V('${id}')`)
+    await expect(page.locator('.graph .legend')).toContainText('gve2eprobe')
+    await page.getByRole('button', { name: 'Table', exact: true }).click()
+    const row = page.locator('.result-table tbody tr').first()
+    await expect(row).toContainText('Editable')
+    await row.click()
+    const detail = page.locator('.detail')
+    await expect(detail.locator('.detail-id')).toHaveText(id)
+    await detail.getByRole('button', { name: 'Edit name' }).click()
+    await detail.getByLabel('name value').fill('Edited')
+    await detail.getByRole('button', { name: 'Save', exact: true }).click()
+    await expect(detail).toContainText('Edited')
+    await expect(row).toContainText('Edited')
+    await page.getByRole('button', { name: 'Graph', exact: true }).click()
+    await expect(page.locator('.graph-label')).toHaveText('Edited')
+  } finally {
+    await runScript(page, `g.V('${id}').drop().iterate()`).catch(() => {})
+  }
+})

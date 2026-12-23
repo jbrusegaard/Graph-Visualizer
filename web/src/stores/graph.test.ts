@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { createPinia, setActivePinia } from 'pinia'
 import { MAX_GRAPH_NODES, useGraphStore } from './graph'
 import * as client from '../api/client'
-import type { Edge, Subgraph, Value, Vertex } from '../api/types'
+import type { Edge, ElementDetail, Scalar, Subgraph, Value, Vertex } from '../api/types'
 
 vi.mock('../api/client', () => ({
   fetchSubgraph: vi.fn(),
@@ -16,6 +16,11 @@ function mkVertex(n: number): Vertex {
     props: { name: [{ type: 'scalar', scalar: { kind: 'string', value: `P${n}` } }] },
   }
 }
+
+const s = (kind: Scalar['kind'], value: unknown): Value => ({
+  type: 'scalar',
+  scalar: { kind, value },
+})
 
 function mkEdge(out: string, inn: string, id: string): Edge {
   return {
@@ -291,5 +296,78 @@ describe('graph store', () => {
     await pending
     expect(store.error).toBeNull()
     expect(store.loading).toBe(false)
+  })
+
+  it('applyDetail mutates an existing vertex, incident edge, and neighbor in place', async () => {
+    vi.mocked(client.fetchSubgraph).mockResolvedValue({ nodes: [alice, bob], edges: [k1] })
+    const store = useGraphStore()
+    await store.seedFromResults('c1', [toValue(alice), toValue(bob)])
+    const nodesRef = store.nodes
+    const edgesRef = store.edges
+    const aliceObj = store.nodes[0]
+    const bobObj = store.nodes[1]
+    const edgeObj = store.edges[0]
+    const updatedAlice: Vertex = { ...alice, props: { name: [s('string', 'Alicia')] } }
+    const updatedBob: Vertex = { ...bob, props: { name: [s('string', 'Robert')] } }
+    const updatedEdge: Edge = { ...k1, props: { weight: [s('double', 2.5)] } }
+    const detail: ElementDetail = {
+      kind: 'vertex',
+      vertex: {
+        vertex: updatedAlice,
+        outEdges: [{ edge: updatedEdge, other: updatedBob, dir: 'out' }],
+        inEdges: [],
+      },
+    }
+
+    store.applyDetail(detail)
+
+    expect(store.nodes).toBe(nodesRef)
+    expect(store.edges).toBe(edgesRef)
+    expect(store.nodes[0]).toBe(aliceObj)
+    expect(store.nodes[1]).toBe(bobObj)
+    expect(store.edges[0]).toBe(edgeObj)
+    expect(store.nodes[0].props.name[0].scalar?.value).toBe('Alicia')
+    expect(store.nodes[1].props.name[0].scalar?.value).toBe('Robert')
+    expect(store.edges[0].props?.weight[0].scalar?.value).toBe(2.5)
+  })
+
+  it('applyDetail mutates an existing edge and its endpoint nodes in place', async () => {
+    vi.mocked(client.fetchSubgraph).mockResolvedValue({ nodes: [alice, bob], edges: [k1] })
+    const store = useGraphStore()
+    await store.seedFromResults('c1', [toValue(alice), toValue(bob)])
+    const nodesRef = store.nodes
+    const edgesRef = store.edges
+    const updatedAlice: Vertex = { ...alice, props: { name: [s('string', 'Alicia')] } }
+    const updatedBob: Vertex = { ...bob, props: { name: [s('string', 'Robert')] } }
+    const updatedEdge: Edge = { ...k1, props: { weight: [s('double', 3.5)] } }
+    const detail: ElementDetail = {
+      kind: 'edge',
+      edge: { edge: updatedEdge, outV: updatedAlice, inV: updatedBob },
+    }
+
+    store.applyDetail(detail)
+
+    expect(store.nodes).toBe(nodesRef)
+    expect(store.edges).toBe(edgesRef)
+    expect(store.edges[0].props?.weight[0].scalar?.value).toBe(3.5)
+    expect(store.nodes[0].props.name[0].scalar?.value).toBe('Alicia')
+    expect(store.nodes[1].props.name[0].scalar?.value).toBe('Robert')
+  })
+
+  it('applyDetail ignores unknown element ids without replacing graph arrays', async () => {
+    vi.mocked(client.fetchSubgraph).mockResolvedValue({ nodes: [alice, bob], edges: [k1] })
+    const store = useGraphStore()
+    await store.seedFromResults('c1', [toValue(alice), toValue(bob)])
+    const nodesRef = store.nodes
+    const edgesRef = store.edges
+    const before = JSON.stringify({ nodes: store.nodes, edges: store.edges })
+    const other: Vertex = { id: { type: 'string', value: 'other' }, label: 'gvperson', props: {} }
+    store.applyDetail({
+      kind: 'vertex',
+      vertex: { vertex: other, outEdges: [], inEdges: [] },
+    })
+    expect(store.nodes).toBe(nodesRef)
+    expect(store.edges).toBe(edgesRef)
+    expect(JSON.stringify({ nodes: store.nodes, edges: store.edges })).toBe(before)
   })
 })

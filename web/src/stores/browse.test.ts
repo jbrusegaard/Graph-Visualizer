@@ -2,11 +2,12 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { createPinia, setActivePinia } from 'pinia'
 import { useBrowseStore } from './browse'
 import * as client from '../api/client'
-import type { ElementDetail, GremlinID, Value } from '../api/types'
+import type { ElementDetail, GremlinID, PropertyUpdateRequest, Value } from '../api/types'
 
 vi.mock('../api/client', () => ({
   fetchElements: vi.fn(),
   fetchElement: vi.fn(),
+  updateProperty: vi.fn(),
 }))
 
 const alice: GremlinID = { type: 'string', value: 'alice' }
@@ -254,5 +255,128 @@ describe('browse store', () => {
     expect(store.detail).toBeNull()
     expect(store.selected).toBeNull()
     expect(store.history).toEqual([])
+  })
+
+  it('updateProperty replaces detail with the returned detail', async () => {
+    vi.mocked(client.fetchElement).mockResolvedValue(detailFor(alice))
+    const store = useBrowseStore()
+    await store.selectElement('c1', 'vertex', alice)
+    const updated = detailFor(alice)
+    updated.vertex!.vertex.props = {
+      name: [{ type: 'scalar', scalar: { kind: 'string', value: 'Alicia' } }],
+    }
+    vi.mocked(client.updateProperty).mockResolvedValue(updated)
+    const update: PropertyUpdateRequest = {
+      kind: 'vertex',
+      id: alice,
+      key: 'name',
+      cardinality: 'single',
+      values: [{ kind: 'string', value: 'Alicia' }],
+    }
+
+    const result = await store.updateProperty('c1', update)
+
+    expect(client.updateProperty).toHaveBeenCalledWith('c1', update)
+    expect(result).toEqual(updated)
+    expect(store.detail).toEqual(updated)
+    expect(store.propertyError).toBeNull()
+    expect(store.propertySaving).toBe(false)
+  })
+
+  it('updateProperty exposes server errors and keeps detail', async () => {
+    vi.mocked(client.fetchElement).mockResolvedValue(detailFor(alice))
+    const store = useBrowseStore()
+    await store.selectElement('c1', 'vertex', alice)
+    const original = store.detail
+    vi.mocked(client.updateProperty).mockRejectedValue(new Error('bad value'))
+
+    const result = await store.updateProperty('c1', {
+      kind: 'vertex',
+      id: alice,
+      key: 'name',
+      cardinality: 'single',
+      values: [{ kind: 'string', value: 'bad' }],
+    })
+
+    expect(result).toBeNull()
+    expect(store.propertyError).toBe('bad value')
+    expect(store.detail).toEqual(original)
+    expect(store.propertySaving).toBe(false)
+  })
+
+  it('updateProperty ignores a stale response after resetSelection', async () => {
+    vi.mocked(client.fetchElement).mockResolvedValue(detailFor(alice))
+    const store = useBrowseStore()
+    await store.selectElement('c1', 'vertex', alice)
+    let resolve!: (detail: ElementDetail) => void
+    vi.mocked(client.updateProperty).mockReturnValue(
+      new Promise((r) => {
+        resolve = r
+      }),
+    )
+
+    const pending = store.updateProperty('c1', {
+      kind: 'vertex',
+      id: alice,
+      key: 'name',
+      cardinality: 'single',
+      values: [{ kind: 'string', value: 'Alicia' }],
+    })
+    expect(store.propertySaving).toBe(true)
+    store.resetSelection()
+    expect(store.propertySaving).toBe(false)
+    resolve(detailFor(alice))
+
+    expect(await pending).toBeNull()
+    expect(store.detail).toBeNull()
+    expect(store.propertySaving).toBe(false)
+  })
+
+  it('updateProperty ignores a stale response after selection change', async () => {
+    vi.mocked(client.fetchElement).mockResolvedValue(detailFor(alice))
+    const store = useBrowseStore()
+    await store.selectElement('c1', 'vertex', alice)
+    let resolve!: (detail: ElementDetail) => void
+    vi.mocked(client.updateProperty).mockReturnValue(
+      new Promise((r) => {
+        resolve = r
+      }),
+    )
+    const pending = store.updateProperty('c1', {
+      kind: 'vertex',
+      id: alice,
+      key: 'name',
+      cardinality: 'single',
+      values: [{ kind: 'string', value: 'Alicia' }],
+    })
+    const bobDetail = detailFor(bob)
+    vi.mocked(client.fetchElement).mockResolvedValueOnce(bobDetail)
+    await store.selectElement('c1', 'vertex', bob)
+    resolve(detailFor(alice))
+
+    expect(await pending).toBeNull()
+    expect(store.detail).toEqual(bobDetail)
+    expect(store.propertySaving).toBe(false)
+  })
+
+  it('refreshPage reloads without toggling the blocking loading state', async () => {
+    vi.mocked(client.fetchElements).mockResolvedValue({ elements: [vertexValue(alice)], hasMore: false })
+    const store = useBrowseStore()
+    await store.selectLabel('c1', 'vertex', 'gvperson')
+    vi.mocked(client.fetchElements).mockClear()
+    let resolve!: (result: { elements: Value[]; hasMore: boolean }) => void
+    vi.mocked(client.fetchElements).mockReturnValue(
+      new Promise((r) => {
+        resolve = r
+      }),
+    )
+
+    const pending = store.refreshPage('c1')
+
+    expect(store.loading).toBe(false)
+    resolve({ elements: [vertexValue(bob)], hasMore: false })
+    await pending
+    expect(store.loading).toBe(false)
+    expect(store.elements[0].id?.value).toBe('bob')
   })
 })

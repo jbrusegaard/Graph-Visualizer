@@ -92,3 +92,17 @@ export type ConnectionRequest = {
 }
 
 export type ElementRequest = { kind: 'vertex' | 'edge'; id: GremlinID }
+
+export type EditableScalarKind = 'string' | 'int' | 'long' | 'double' | 'bool' | 'date' | 'uuid'
+
+export type PropertyCardinality = 'single' | 'set' | 'list'
+
+export type PropertyValueInput = { kind: EditableScalarKind; value: string | boolean }
+
+export type PropertyUpdateRequest = {
+  kind: 'vertex' | 'edge'
+  id: GremlinID
+  key: string
+  cardinality: PropertyCardinality
+  values: PropertyValueInput[]
+}
