@@ -6,8 +6,12 @@ import { idKey } from '../id'
 import {
   buildPropertyUpdate,
   draftFromScalar,
+  propertyTypeGuides,
+  suggestionLabel,
+  suggestionValue,
   type EditableType,
   type PropertyDraftValue,
+  type SuggestionAction,
 } from '../propertyEdit'
 import type {
   EdgeWithNeighbor,
@@ -48,6 +52,13 @@ const editingValues = ref<PropertyDraftValue[]>([])
 const localError = ref<string | null>(null)
 const editorForm = ref<HTMLFormElement | null>(null)
 const editError = computed(() => localError.value || props.error || null)
+const editingRows = computed(() =>
+  editingValues.value.map((draft, index) => ({
+    draft,
+    index,
+    guide: propertyTypeGuides[draft.type],
+  })),
+)
 
 function setEditorForm(el: unknown) {
   editorForm.value = el instanceof HTMLFormElement ? el : null
@@ -138,6 +149,10 @@ function onTypeChange(draft: PropertyDraftValue) {
   }
 }
 
+function applySuggestion(draft: PropertyDraftValue, action: SuggestionAction) {
+  draft.value = suggestionValue(action)
+}
+
 watch(
   () => props.detail,
   () => cancelEdit(),
@@ -220,41 +235,43 @@ function groupEdges(edges: EdgeWithNeighbor[]): { label: string; edges: EdgeWith
                     List
                   </label>
                 </div>
-                <div v-for="(draft, i) in editingValues" :key="i" class="editor-value">
+                <div v-for="row in editingRows" :key="row.index" class="editor-value">
                   <div class="edit-line">
                     <select
-                      v-if="draft.type === 'boolean'"
-                      v-model="draft.value"
+                      v-if="row.draft.type === 'boolean'"
+                      v-model="row.draft.value"
                       class="edit-input edit-select mono"
-                      :aria-label="editorLabel(key, i, 'value')"
+                      :aria-label="editorLabel(key, row.index, 'value')"
                       :disabled="saving"
                     >
                       <option value="true">true</option>
                       <option value="false">false</option>
                     </select>
                     <textarea
-                      v-else-if="draft.type === 'string'"
-                      v-model="draft.value"
+                      v-else-if="row.draft.type === 'string'"
+                      v-model="row.draft.value"
                       class="edit-input edit-textarea mono"
                       rows="1"
-                      :aria-label="editorLabel(key, i, 'value')"
+                      :placeholder="row.guide.placeholder"
+                      :aria-label="editorLabel(key, row.index, 'value')"
                       :disabled="saving"
                     />
                     <input
                       v-else
-                      v-model="draft.value"
+                      v-model="row.draft.value"
                       type="text"
                       class="edit-input mono"
-                      :aria-label="editorLabel(key, i, 'value')"
+                      :placeholder="row.guide.placeholder"
+                      :aria-label="editorLabel(key, row.index, 'value')"
                       :disabled="saving"
                     />
                     <span class="type-tag">
                       <select
-                        v-model="draft.type"
+                        v-model="row.draft.type"
                         class="type-tag-select mono"
-                        :aria-label="editorLabel(key, i, 'type')"
+                        :aria-label="editorLabel(key, row.index, 'type')"
                         :disabled="saving"
-                        @change="onTypeChange(draft)"
+                        @change="onTypeChange(row.draft)"
                       >
                         <option v-for="opt in typeOptions" :key="opt.value" :value="opt.value">
                           {{ opt.label }}
@@ -264,6 +281,23 @@ function groupEdges(edges: EdgeWithNeighbor[]): { label: string; edges: EdgeWith
                         <path d="M1 1l3 3 3-3" fill="none" stroke="currentColor" stroke-width="1.2" />
                       </svg>
                     </span>
+                  </div>
+                  <div v-if="row.guide.hint || row.guide.actions?.length" class="edit-guide">
+                    <p v-if="row.guide.hint" class="edit-hint">
+                      {{ row.guide.hint }}<template v-if="row.guide.example">, e.g. <code class="edit-example">{{ row.guide.example }}</code></template>
+                    </p>
+                    <div v-if="row.guide.actions?.length" class="edit-suggestions">
+                      <button
+                        v-for="action in row.guide.actions"
+                        :key="action"
+                        type="button"
+                        class="suggestion-chip"
+                        :disabled="saving"
+                        @click="applySuggestion(row.draft, action)"
+                      >
+                        {{ suggestionLabel(action) }}
+                      </button>
+                    </div>
                   </div>
                 </div>
                 <p v-if="editError" class="edit-error" role="alert">{{ editError }}</p>
@@ -381,41 +415,43 @@ function groupEdges(edges: EdgeWithNeighbor[]): { label: string; edges: EdgeWith
                 </button>
               </template>
               <form v-else :ref="setEditorForm" class="prop-editor inline-editor" @submit.prevent="submitEdit">
-                <div v-for="(draft, i) in editingValues" :key="i" class="editor-value">
+                <div v-for="row in editingRows" :key="row.index" class="editor-value">
                   <div class="edit-line">
                     <select
-                      v-if="draft.type === 'boolean'"
-                      v-model="draft.value"
+                      v-if="row.draft.type === 'boolean'"
+                      v-model="row.draft.value"
                       class="edit-input edit-select mono"
-                      :aria-label="editorLabel(key, i, 'value')"
+                      :aria-label="editorLabel(key, row.index, 'value')"
                       :disabled="saving"
                     >
                       <option value="true">true</option>
                       <option value="false">false</option>
                     </select>
                     <textarea
-                      v-else-if="draft.type === 'string'"
-                      v-model="draft.value"
+                      v-else-if="row.draft.type === 'string'"
+                      v-model="row.draft.value"
                       class="edit-input edit-textarea mono"
                       rows="1"
-                      :aria-label="editorLabel(key, i, 'value')"
+                      :placeholder="row.guide.placeholder"
+                      :aria-label="editorLabel(key, row.index, 'value')"
                       :disabled="saving"
                     />
                     <input
                       v-else
-                      v-model="draft.value"
+                      v-model="row.draft.value"
                       type="text"
                       class="edit-input mono"
-                      :aria-label="editorLabel(key, i, 'value')"
+                      :placeholder="row.guide.placeholder"
+                      :aria-label="editorLabel(key, row.index, 'value')"
                       :disabled="saving"
                     />
                     <span class="type-tag">
                       <select
-                        v-model="draft.type"
+                        v-model="row.draft.type"
                         class="type-tag-select mono"
-                        :aria-label="editorLabel(key, i, 'type')"
+                        :aria-label="editorLabel(key, row.index, 'type')"
                         :disabled="saving"
-                        @change="onTypeChange(draft)"
+                        @change="onTypeChange(row.draft)"
                       >
                         <option v-for="opt in typeOptions" :key="opt.value" :value="opt.value">
                           {{ opt.label }}
@@ -425,6 +461,23 @@ function groupEdges(edges: EdgeWithNeighbor[]): { label: string; edges: EdgeWith
                         <path d="M1 1l3 3 3-3" fill="none" stroke="currentColor" stroke-width="1.2" />
                       </svg>
                     </span>
+                  </div>
+                  <div v-if="row.guide.hint || row.guide.actions?.length" class="edit-guide">
+                    <p v-if="row.guide.hint" class="edit-hint">
+                      {{ row.guide.hint }}<template v-if="row.guide.example">, e.g. <code class="edit-example">{{ row.guide.example }}</code></template>
+                    </p>
+                    <div v-if="row.guide.actions?.length" class="edit-suggestions">
+                      <button
+                        v-for="action in row.guide.actions"
+                        :key="action"
+                        type="button"
+                        class="suggestion-chip"
+                        :disabled="saving"
+                        @click="applySuggestion(row.draft, action)"
+                      >
+                        {{ suggestionLabel(action) }}
+                      </button>
+                    </div>
                   </div>
                 </div>
                 <p v-if="editError" class="edit-error" role="alert">{{ editError }}</p>
@@ -694,6 +747,60 @@ function groupEdges(edges: EdgeWithNeighbor[]): { label: string; edges: EdgeWith
 
 .editor-value {
   min-width: 0;
+}
+
+.edit-guide {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 3px 8px;
+  margin-top: 4px;
+}
+
+.edit-hint {
+  margin: 0;
+  color: var(--fg-muted);
+  font: 500 9.5px/1.45 var(--font-sans);
+  overflow-wrap: anywhere;
+}
+
+.edit-example {
+  color: var(--fg);
+  font: 500 9px/1.45 var(--font-mono);
+  white-space: nowrap;
+}
+
+.edit-suggestions {
+  display: inline-flex;
+  flex: none;
+  gap: 4px;
+}
+
+.suggestion-chip {
+  padding: 1px 6px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--accent);
+  font: 600 9px/1.5 var(--font-sans);
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.suggestion-chip:hover:not(:disabled) {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+
+.suggestion-chip:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 1px;
+}
+
+.suggestion-chip:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
 }
 
 .edit-line {

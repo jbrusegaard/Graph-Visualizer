@@ -16,8 +16,10 @@ relationships — without writing throwaway traversals in Gremlin Console.
   render as clamped previews with `Show more` / `Show less`, and as formatted blocks in the detail pane.
 - **Detail-pane property editing** — click a vertex or edge to edit an existing property's value and
   type (String, Integer, Decimal, Boolean, Date, UUID). Multi-valued vertex properties can be edited
-  together as SET or LIST. Saves are validated and applied immediately, then refresh the detail pane
-  and loaded table/graph data.
+  together as SET or LIST. The inline editor shows the expected format with an example for each
+  constrained type (for dates, RFC 3339 date-time) and offers quick-fill suggestions such as
+  `Use today`, `Use now`, and `Generate` for UUIDs. Saves are validated and applied immediately, then
+  refresh the detail pane and loaded table/graph data.
 - **Navigation history** — detail-pane Back/Forward through clicked elements.
 - **Graph canvas** — Cytoscape graph view seeded from the current result or browse page, with
   expand/collapse, drag/pin, three layouts, label legend, and selection synced with the table and

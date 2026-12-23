@@ -14,6 +14,87 @@ export type PropertyDraftValue = {
   originalKind?: Scalar['kind']
 }
 
+export type SuggestionAction = 'today' | 'now' | 'generate-uuid'
+
+export type PropertyTypeGuide = {
+  hint?: string
+  example?: string
+  placeholder?: string
+  actions?: SuggestionAction[]
+}
+
+export const propertyTypeGuides: Record<EditableType, PropertyTypeGuide> = {
+  string: { placeholder: 'Enter text' },
+  integer: { hint: 'Whole number', example: '42', placeholder: '42' },
+  decimal: { hint: 'Decimal number', example: '3.14', placeholder: '3.14' },
+  boolean: {},
+  date: {
+    hint: 'RFC 3339 date-time',
+    example: '2025-04-04T00:00:00Z',
+    placeholder: '2025-04-04T00:00:00Z',
+    actions: ['today', 'now'],
+  },
+  uuid: {
+    hint: 'UUID',
+    example: '550e8400-e29b-41d4-a716-446655440000',
+    placeholder: '550e8400-e29b-41d4-a716-446655440000',
+    actions: ['generate-uuid'],
+  },
+}
+
+export function suggestionLabel(action: SuggestionAction): string {
+  switch (action) {
+    case 'today':
+      return 'Use today'
+    case 'now':
+      return 'Use now'
+    case 'generate-uuid':
+      return 'Generate'
+  }
+}
+
+function pad2(n: number): string {
+  return String(n).padStart(2, '0')
+}
+
+function formatLocalMidnight(date: Date): string {
+  const midnight = new Date(date.getFullYear(), date.getMonth(), date.getDate())
+  const offset = -midnight.getTimezoneOffset()
+  const sign = offset >= 0 ? '+' : '-'
+  const abs = Math.abs(offset)
+  return `${midnight.getFullYear()}-${pad2(midnight.getMonth() + 1)}-${pad2(midnight.getDate())}T00:00:00${sign}${pad2(Math.floor(abs / 60))}:${pad2(abs % 60)}`
+}
+
+function generateUuid(): string {
+  const crypto = globalThis.crypto
+  if (crypto && typeof crypto.randomUUID === 'function') {
+    return crypto.randomUUID()
+  }
+  const bytes = new Uint8Array(16)
+  if (crypto && typeof crypto.getRandomValues === 'function') {
+    crypto.getRandomValues(bytes)
+  } else {
+    for (let i = 0; i < bytes.length; i++) {
+      bytes[i] = Math.floor(Math.random() * 256)
+    }
+  }
+  bytes[6] = (bytes[6] & 0x0f) | 0x40
+  bytes[8] = (bytes[8] & 0x3f) | 0x80
+  const hex = Array.from(bytes, (b) => b.toString(16).padStart(2, '0'))
+  return `${hex.slice(0, 4).join('')}-${hex.slice(4, 6).join('')}-${hex.slice(6, 8).join('')}-${hex.slice(8, 10).join('')}-${hex.slice(10, 16).join('')}`
+}
+
+export function suggestionValue(action: SuggestionAction, now: Date = new Date()): string {
+  switch (action) {
+    case 'today':
+      return formatLocalMidnight(now)
+    case 'now':
+      return now.toISOString().replace(/\.\d+Z$/, 'Z')
+    case 'generate-uuid':
+      return generateUuid()
+  }
+}
+
 export function draftFromScalar(scalar: Scalar | undefined): PropertyDraftValue | null {
   if (!scalar) {
     return null

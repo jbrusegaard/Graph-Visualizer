@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { mount } from '@vue/test-utils'
 import { nextTick } from 'vue'
 import ElementDetail from './ElementDetail.vue'
@@ -127,6 +127,103 @@ describe('ElementDetail', () => {
     await nextTick()
     expect(document.activeElement).toBe(wrapper.get('textarea[aria-label="name value"]').element)
     wrapper.unmount()
+  })
+
+  it('shows format hints and examples for constrained property types', async () => {
+    const wrapper = mount(ElementDetail, { props: { detail, loading: false } })
+    await wrapper.get('button[aria-label="Edit name"]').trigger('click')
+    expect(wrapper.find('.edit-hint').exists()).toBe(false)
+    expect(wrapper.get('textarea[aria-label="name value"]').attributes('placeholder')).toBe('Enter text')
+
+    await wrapper.get('select[aria-label="name type"]').setValue('integer')
+    expect(wrapper.get('.edit-hint').text()).toBe('Whole number, e.g. 42')
+    expect(wrapper.get('input[aria-label="name value"]').attributes('placeholder')).toBe('42')
+
+    await wrapper.get('select[aria-label="name type"]').setValue('decimal')
+    expect(wrapper.get('.edit-hint').text()).toBe('Decimal number, e.g. 3.14')
+
+    await wrapper.get('select[aria-label="name type"]').setValue('date')
+    expect(wrapper.get('.edit-hint').text()).toBe('RFC 3339 date-time, e.g. 2025-04-04T00:00:00Z')
+    expect(wrapper.get('input[aria-label="name value"]').attributes('placeholder')).toBe('2025-04-04T00:00:00Z')
+    expect(wrapper.findAll('.suggestion-chip').map((b) => b.text())).toEqual(['Use today', 'Use now'])
+
+    await wrapper.get('select[aria-label="name type"]').setValue('uuid')
+    expect(wrapper.get('.edit-hint').text()).toBe('UUID, e.g. 550e8400-e29b-41d4-a716-446655440000')
+    expect(wrapper.findAll('.suggestion-chip').map((b) => b.text())).toEqual(['Generate'])
+
+    await wrapper.get('select[aria-label="name type"]').setValue('boolean')
+    expect(wrapper.find('.edit-hint').exists()).toBe(false)
+    expect(wrapper.find('.suggestion-chip').exists()).toBe(false)
+  })
+
+  it('fills a date from suggestions and submits it as RFC 3339', async () => {
+    vi.useFakeTimers()
+    vi.setSystemTime(new Date('2026-04-04T12:34:56.000Z'))
+    try {
+      const dateDetail: ElementDetailData = {
+        kind: 'vertex',
+        vertex: {
+          vertex: { ...alice, props: { when: [s('date', '2026-01-02T03:04:05Z')] } },
+          outEdges: [],
+          inEdges: [],
+        },
+      }
+      const wrapper = mount(ElementDetail, { props: { detail: dateDetail, loading: false } })
+      await wrapper.get('button[aria-label="Edit when"]').trigger('click')
+      const today = wrapper.findAll('.suggestion-chip').find((b) => b.text() === 'Use today')!
+      await today.trigger('click')
+      expect((wrapper.get('input[aria-label="when value"]').element as HTMLInputElement).value).toMatch(
+        /^2026-04-04T00:00:00[+-]\d{2}:\d{2}$/,
+      )
+
+      const now = wrapper.findAll('.suggestion-chip').find((b) => b.text() === 'Use now')!
+      await now.trigger('click')
+      expect((wrapper.get('input[aria-label="when value"]').element as HTMLInputElement).value).toBe(
+        '2026-04-04T12:34:56Z',
+      )
+      await wrapper.get('form.prop-editor').trigger('submit')
+      expect(wrapper.emitted('update-property')).toEqual([
+        [
+          {
+            kind: 'vertex',
+            id: alice.id,
+            key: 'when',
+            cardinality: 'single',
+            values: [{ kind: 'date', value: '2026-04-04T12:34:56Z' }],
+          },
+        ],
+      ])
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('generates a UUID suggestion that can be saved', async () => {
+    const uuidDetail: ElementDetailData = {
+      kind: 'vertex',
+      vertex: {
+        vertex: { ...alice, props: { uid: [s('uuid', '6ba7b810-9dad-11d1-80b4-00c04fd430c8')] } },
+        outEdges: [],
+        inEdges: [],
+      },
+    }
+    const wrapper = mount(ElementDetail, { props: { detail: uuidDetail, loading: false } })
+    await wrapper.get('button[aria-label="Edit uid"]').trigger('click')
+    await wrapper.get('.suggestion-chip').trigger('click')
+    const value = (wrapper.get('input[aria-label="uid value"]').element as HTMLInputElement).value
+    expect(value).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/)
+    await wrapper.get('form.prop-editor').trigger('submit')
+    expect(wrapper.emitted('update-property')).toEqual([
+      [
+        {
+          kind: 'vertex',
+          id: alice.id,
+          key: 'uid',
+          cardinality: 'single',
+          values: [{ kind: 'uuid', value }],
+        },
+      ],
+    ])
   })
 
   it('keeps an int kind when editing an int property', async () => {

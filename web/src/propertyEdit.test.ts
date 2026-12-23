@@ -1,6 +1,12 @@
 import { describe, expect, it } from 'vitest'
 import type { GremlinID, Scalar } from './api/types'
-import { buildPropertyUpdate, draftFromScalar } from './propertyEdit'
+import {
+  buildPropertyUpdate,
+  draftFromScalar,
+  propertyTypeGuides,
+  suggestionLabel,
+  suggestionValue,
+} from './propertyEdit'
 
 const alice: GremlinID = { type: 'string', value: 'alice' }
 
@@ -181,5 +187,41 @@ describe('buildPropertyUpdate', () => {
         })),
       ),
     ).toEqual({ error: 'Enter between 1 and 100 values.' })
+  })
+})
+
+describe('property type guidance', () => {
+  it('describes the accepted format and example for constrained types', () => {
+    expect(propertyTypeGuides.integer).toMatchObject({ hint: 'Whole number', example: '42' })
+    expect(propertyTypeGuides.decimal).toMatchObject({ hint: 'Decimal number', example: '3.14' })
+    expect(propertyTypeGuides.date).toMatchObject({
+      hint: 'RFC 3339 date-time',
+      example: '2025-04-04T00:00:00Z',
+      actions: ['today', 'now'],
+    })
+    expect(propertyTypeGuides.uuid).toMatchObject({
+      hint: 'UUID',
+      example: '550e8400-e29b-41d4-a716-446655440000',
+      actions: ['generate-uuid'],
+    })
+    expect(propertyTypeGuides.string.hint).toBeUndefined()
+    expect(propertyTypeGuides.boolean.hint).toBeUndefined()
+  })
+
+  it('formats current-time and local-midnight date suggestions as RFC 3339', () => {
+    const now = new Date('2026-04-04T12:34:56.789Z')
+    expect(suggestionValue('now', now)).toBe('2026-04-04T12:34:56Z')
+    expect(suggestionValue('today', new Date(2026, 3, 4, 12, 0, 0))).toMatch(
+      /^2026-04-04T00:00:00[+-]\d{2}:\d{2}$/,
+    )
+  })
+
+  it('generates a valid v4 UUID and labels suggestion actions', () => {
+    expect(suggestionValue('generate-uuid')).toMatch(
+      /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/,
+    )
+    expect(suggestionLabel('today')).toBe('Use today')
+    expect(suggestionLabel('now')).toBe('Use now')
+    expect(suggestionLabel('generate-uuid')).toBe('Generate')
   })
 })
