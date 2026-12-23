@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue'
+import { computed, nextTick, ref, watch } from 'vue'
 import ValueView from './ValueView.vue'
 import { displayName } from '../display'
 import { idKey } from '../id'
@@ -46,7 +46,12 @@ const editingKey = ref<string | null>(null)
 const editingCardinality = ref<PropertyCardinality>('single')
 const editingValues = ref<PropertyDraftValue[]>([])
 const localError = ref<string | null>(null)
+const editorForm = ref<HTMLFormElement | null>(null)
 const editError = computed(() => localError.value || props.error || null)
+
+function setEditorForm(el: unknown) {
+  editorForm.value = el instanceof HTMLFormElement ? el : null
+}
 
 function editableDrafts(vals: Value[]): PropertyDraftValue[] | null {
   const drafts: PropertyDraftValue[] = []
@@ -83,6 +88,9 @@ function startEdit(key: string, vals: Value[]) {
   editingValues.value = drafts
   editingCardinality.value = props.detail?.kind === 'edge' || drafts.length === 1 ? 'single' : 'set'
   localError.value = null
+  void nextTick(() => {
+    editorForm.value?.querySelector<HTMLElement>('.edit-input')?.focus()
+  })
 }
 
 function cancelEdit() {
@@ -196,7 +204,7 @@ function groupEdges(edges: EdgeWithNeighbor[]): { label: string; edges: EdgeWith
                   Edit
                 </button>
               </template>
-              <form v-else class="prop-editor" @submit.prevent="submitEdit">
+              <form v-else :ref="setEditorForm" class="prop-editor inline-editor" @submit.prevent="submitEdit">
                 <div
                   v-if="editingValues.length > 1"
                   class="cardinality"
@@ -213,51 +221,58 @@ function groupEdges(edges: EdgeWithNeighbor[]): { label: string; edges: EdgeWith
                   </label>
                 </div>
                 <div v-for="(draft, i) in editingValues" :key="i" class="editor-value">
-                  <select
-                    v-model="draft.type"
-                    class="editor-type mono"
-                    :aria-label="editorLabel(key, i, 'type')"
-                    :disabled="saving"
-                    @change="onTypeChange(draft)"
-                  >
-                    <option v-for="opt in typeOptions" :key="opt.value" :value="opt.value">
-                      {{ opt.label }}
-                    </option>
-                  </select>
-                  <select
-                    v-if="draft.type === 'boolean'"
-                    v-model="draft.value"
-                    class="editor-input mono"
-                    :aria-label="editorLabel(key, i, 'value')"
-                    :disabled="saving"
-                  >
-                    <option value="true">true</option>
-                    <option value="false">false</option>
-                  </select>
-                  <textarea
-                    v-else-if="draft.type === 'string'"
-                    v-model="draft.value"
-                    class="editor-input editor-textarea mono"
-                    rows="2"
-                    :aria-label="editorLabel(key, i, 'value')"
-                    :disabled="saving"
-                  />
-                  <input
-                    v-else
-                    v-model="draft.value"
-                    type="text"
-                    class="editor-input mono"
-                    :aria-label="editorLabel(key, i, 'value')"
-                    :disabled="saving"
-                  />
+                  <div class="edit-line">
+                    <select
+                      v-if="draft.type === 'boolean'"
+                      v-model="draft.value"
+                      class="edit-input edit-select mono"
+                      :aria-label="editorLabel(key, i, 'value')"
+                      :disabled="saving"
+                    >
+                      <option value="true">true</option>
+                      <option value="false">false</option>
+                    </select>
+                    <textarea
+                      v-else-if="draft.type === 'string'"
+                      v-model="draft.value"
+                      class="edit-input edit-textarea mono"
+                      rows="1"
+                      :aria-label="editorLabel(key, i, 'value')"
+                      :disabled="saving"
+                    />
+                    <input
+                      v-else
+                      v-model="draft.value"
+                      type="text"
+                      class="edit-input mono"
+                      :aria-label="editorLabel(key, i, 'value')"
+                      :disabled="saving"
+                    />
+                    <span class="type-tag">
+                      <select
+                        v-model="draft.type"
+                        class="type-tag-select mono"
+                        :aria-label="editorLabel(key, i, 'type')"
+                        :disabled="saving"
+                        @change="onTypeChange(draft)"
+                      >
+                        <option v-for="opt in typeOptions" :key="opt.value" :value="opt.value">
+                          {{ opt.label }}
+                        </option>
+                      </select>
+                      <svg class="type-tag-chevron" viewBox="0 0 8 5" aria-hidden="true">
+                        <path d="M1 1l3 3 3-3" fill="none" stroke="currentColor" stroke-width="1.2" />
+                      </svg>
+                    </span>
+                  </div>
                 </div>
                 <p v-if="editError" class="edit-error" role="alert">{{ editError }}</p>
-                <div class="editor-actions">
-                  <button type="submit" class="btn editor-save" :disabled="saving">
-                    {{ saving ? 'Saving…' : 'Save' }}
-                  </button>
-                  <button type="button" class="btn editor-cancel" :disabled="saving" @click="cancelEdit">
+                <div class="inline-actions">
+                  <button type="button" class="cancel-link" :disabled="saving" @click="cancelEdit">
                     Cancel
+                  </button>
+                  <button type="submit" class="save-pill" :disabled="saving">
+                    {{ saving ? 'Saving…' : 'Save' }}
                   </button>
                 </div>
               </form>
@@ -365,53 +380,60 @@ function groupEdges(edges: EdgeWithNeighbor[]): { label: string; edges: EdgeWith
                   Edit
                 </button>
               </template>
-              <form v-else class="prop-editor" @submit.prevent="submitEdit">
+              <form v-else :ref="setEditorForm" class="prop-editor inline-editor" @submit.prevent="submitEdit">
                 <div v-for="(draft, i) in editingValues" :key="i" class="editor-value">
-                  <select
-                    v-model="draft.type"
-                    class="editor-type mono"
-                    :aria-label="editorLabel(key, i, 'type')"
-                    :disabled="saving"
-                    @change="onTypeChange(draft)"
-                  >
-                    <option v-for="opt in typeOptions" :key="opt.value" :value="opt.value">
-                      {{ opt.label }}
-                    </option>
-                  </select>
-                  <select
-                    v-if="draft.type === 'boolean'"
-                    v-model="draft.value"
-                    class="editor-input mono"
-                    :aria-label="editorLabel(key, i, 'value')"
-                    :disabled="saving"
-                  >
-                    <option value="true">true</option>
-                    <option value="false">false</option>
-                  </select>
-                  <textarea
-                    v-else-if="draft.type === 'string'"
-                    v-model="draft.value"
-                    class="editor-input editor-textarea mono"
-                    rows="2"
-                    :aria-label="editorLabel(key, i, 'value')"
-                    :disabled="saving"
-                  />
-                  <input
-                    v-else
-                    v-model="draft.value"
-                    type="text"
-                    class="editor-input mono"
-                    :aria-label="editorLabel(key, i, 'value')"
-                    :disabled="saving"
-                  />
+                  <div class="edit-line">
+                    <select
+                      v-if="draft.type === 'boolean'"
+                      v-model="draft.value"
+                      class="edit-input edit-select mono"
+                      :aria-label="editorLabel(key, i, 'value')"
+                      :disabled="saving"
+                    >
+                      <option value="true">true</option>
+                      <option value="false">false</option>
+                    </select>
+                    <textarea
+                      v-else-if="draft.type === 'string'"
+                      v-model="draft.value"
+                      class="edit-input edit-textarea mono"
+                      rows="1"
+                      :aria-label="editorLabel(key, i, 'value')"
+                      :disabled="saving"
+                    />
+                    <input
+                      v-else
+                      v-model="draft.value"
+                      type="text"
+                      class="edit-input mono"
+                      :aria-label="editorLabel(key, i, 'value')"
+                      :disabled="saving"
+                    />
+                    <span class="type-tag">
+                      <select
+                        v-model="draft.type"
+                        class="type-tag-select mono"
+                        :aria-label="editorLabel(key, i, 'type')"
+                        :disabled="saving"
+                        @change="onTypeChange(draft)"
+                      >
+                        <option v-for="opt in typeOptions" :key="opt.value" :value="opt.value">
+                          {{ opt.label }}
+                        </option>
+                      </select>
+                      <svg class="type-tag-chevron" viewBox="0 0 8 5" aria-hidden="true">
+                        <path d="M1 1l3 3 3-3" fill="none" stroke="currentColor" stroke-width="1.2" />
+                      </svg>
+                    </span>
+                  </div>
                 </div>
                 <p v-if="editError" class="edit-error" role="alert">{{ editError }}</p>
-                <div class="editor-actions">
-                  <button type="submit" class="btn editor-save" :disabled="saving">
-                    {{ saving ? 'Saving…' : 'Save' }}
-                  </button>
-                  <button type="button" class="btn editor-cancel" :disabled="saving" @click="cancelEdit">
+                <div class="inline-actions">
+                  <button type="button" class="cancel-link" :disabled="saving" @click="cancelEdit">
                     Cancel
+                  </button>
+                  <button type="submit" class="save-pill" :disabled="saving">
+                    {{ saving ? 'Saving…' : 'Save' }}
                   </button>
                 </div>
               </form>
@@ -638,18 +660,22 @@ function groupEdges(edges: EdgeWithNeighbor[]): { label: string; edges: EdgeWith
 }
 
 .prop-edit:focus-visible,
-.editor-actions .btn:focus-visible {
+.cancel-link:focus-visible,
+.save-pill:focus-visible {
   outline: 2px solid var(--focus);
   outline-offset: 1px;
 }
 
 .prop-editor {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
   width: 100%;
   min-width: 0;
   font-weight: 400;
+}
+
+.inline-editor {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
 }
 
 .cardinality {
@@ -667,42 +693,129 @@ function groupEdges(edges: EdgeWithNeighbor[]): { label: string; edges: EdgeWith
 }
 
 .editor-value {
-  display: grid;
-  grid-template-columns: 78px minmax(0, 1fr);
-  gap: 5px;
-  align-items: start;
   min-width: 0;
 }
 
-.editor-type,
-.editor-input {
+.edit-line {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  padding: 2px 0 3px;
+  border-bottom: 1px solid var(--border-strong);
+  transition: border-color 150ms ease;
+}
+
+.edit-line:focus-within {
+  border-bottom-color: var(--accent);
+}
+
+.edit-input {
+  flex: 1;
   min-width: 0;
   width: 100%;
-  box-sizing: border-box;
-  padding: 3px 5px;
-  border: 1px solid var(--border);
-  border-radius: 2px;
-  background: var(--bg-panel);
+  padding: 4px 0;
+  border: 0;
+  outline: none;
+  background: transparent;
   color: var(--fg);
-  font-size: 10px;
-  line-height: 1.35;
+  font: 600 12px/1.4 var(--font-mono);
+  caret-color: var(--accent);
 }
 
-.editor-type:focus,
-.editor-input:focus {
-  outline: 2px solid var(--focus);
-  outline-offset: -1px;
-}
-
-.editor-type:disabled,
-.editor-input:disabled {
-  opacity: 0.6;
-}
-
-.editor-textarea {
-  resize: vertical;
-  min-height: 44px;
+.edit-textarea {
+  min-height: 20px;
+  max-height: 140px;
+  resize: none;
+  field-sizing: content;
+  overflow-x: hidden;
+  overflow-y: auto;
   font-family: var(--font-mono);
+}
+
+.edit-select {
+  cursor: pointer;
+}
+
+.type-tag {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  flex: none;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--bg-subtle);
+  color: var(--fg-muted);
+  transition: border-color 150ms ease, box-shadow 150ms ease;
+}
+
+.type-tag:focus-within {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 1px var(--accent);
+}
+
+.type-tag-select {
+  width: 68px;
+  padding: 2px 21px 2px 7px;
+  border: 0;
+  outline: none;
+  appearance: none;
+  -webkit-appearance: none;
+  background: transparent;
+  color: var(--fg-muted);
+  font: 600 9px/1.3 var(--font-mono);
+  cursor: pointer;
+}
+
+.type-tag-chevron {
+  position: absolute;
+  right: 7px;
+  width: 7px;
+  height: 7px;
+  color: var(--fg-muted);
+  pointer-events: none;
+}
+
+.edit-input:disabled,
+.type-tag-select:disabled,
+.cancel-link:disabled,
+.save-pill:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.inline-actions {
+  display: flex;
+  justify-content: flex-end;
+  align-items: center;
+  gap: 8px;
+}
+
+.cancel-link {
+  padding: 2px 3px;
+  border: 0;
+  background: transparent;
+  color: var(--fg-muted);
+  font: 600 10px/1.4 var(--font-sans);
+  cursor: pointer;
+}
+
+.cancel-link:hover:not(:disabled) {
+  color: var(--fg);
+}
+
+.save-pill {
+  padding: 3px 9px;
+  border: 1px solid var(--accent);
+  border-radius: 3px;
+  background: var(--accent);
+  color: var(--accent-fg);
+  font: 700 10px/1.4 var(--font-sans);
+  cursor: pointer;
+}
+
+.save-pill:hover:not(:disabled) {
+  filter: brightness(1.05);
 }
 
 .edit-error {
@@ -710,16 +823,6 @@ function groupEdges(edges: EdgeWithNeighbor[]): { label: string; edges: EdgeWith
   color: var(--warn);
   font-size: 10px;
   line-height: 1.4;
-}
-
-.editor-actions {
-  display: flex;
-  gap: 6px;
-}
-
-.editor-actions .btn {
-  padding: 2px 8px;
-  font-size: 10px;
 }
 
 .edge-group {

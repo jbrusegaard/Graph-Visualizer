@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { mount } from '@vue/test-utils'
+import { nextTick } from 'vue'
 import ElementDetail from './ElementDetail.vue'
 import type { EdgeWithNeighbor, ElementDetail as ElementDetailData, Scalar, Value, Vertex } from '../api/types'
 
@@ -101,6 +102,31 @@ describe('ElementDetail', () => {
         },
       ],
     ])
+  })
+
+  it('renders the editor as one inline edit line with a trailing type pill and compact actions', async () => {
+    const wrapper = mount(ElementDetail, { props: { detail, loading: false } })
+    await wrapper.get('button[aria-label="Edit name"]').trigger('click')
+    const line = wrapper.get('.edit-line')
+    expect(line.find('textarea[aria-label="name value"]').exists()).toBe(true)
+    const typeTag = line.get('.type-tag')
+    expect(typeTag.find('select[aria-label="name type"]').exists()).toBe(true)
+    expect(line.element.lastElementChild).toBe(typeTag.element)
+    expect(wrapper.find('.editor-card').exists()).toBe(false)
+    const actions = wrapper.get('.inline-actions')
+    expect(actions.get('.cancel-link').text()).toBe('Cancel')
+    expect(actions.get('.save-pill').text()).toBe('Save')
+  })
+
+  it('focuses the value input when editing starts', async () => {
+    const wrapper = mount(ElementDetail, {
+      attachTo: document.body,
+      props: { detail, loading: false },
+    })
+    await wrapper.get('button[aria-label="Edit name"]').trigger('click')
+    await nextTick()
+    expect(document.activeElement).toBe(wrapper.get('textarea[aria-label="name value"]').element)
+    wrapper.unmount()
   })
 
   it('keeps an int kind when editing an int property', async () => {
