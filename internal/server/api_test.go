@@ -210,6 +210,19 @@ func TestConnectRejectsBadURL(t *testing.T) {
 	}
 }
 
+func TestConnectRejectsURLWithCredentials(t *testing.T) {
+	env := newTestEnv(t)
+	rec := env.do(t, http.MethodPost, "/api/connections", testHost, "", map[string]any{
+		"url": "wss://alice:secret@127.0.0.1:18182/gremlin",
+	})
+	if rec.Code != http.StatusBadRequest {
+		t.Fatalf("status = %d body = %s, want 400", rec.Code, rec.Body.String())
+	}
+	if len(env.dialed) != 0 {
+		t.Fatalf("dialer called for URL with credentials: %+v", env.dialed)
+	}
+}
+
 func TestConnectRejectsBadTraversalSource(t *testing.T) {
 	env := newTestEnv(t)
 	rec := env.do(t, http.MethodPost, "/api/connections", testHost, "", map[string]any{

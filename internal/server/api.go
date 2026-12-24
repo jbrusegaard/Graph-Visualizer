@@ -109,6 +109,10 @@ func (s *Server) handleConnect(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "url must be a ws:// or wss:// endpoint")
 		return
 	}
+	if u.User != nil {
+		writeError(w, http.StatusBadRequest, "url must not include credentials; use the username and password fields")
+		return
+	}
 	source := req.TraversalSource
 	if source == "" {
 		source = "g"

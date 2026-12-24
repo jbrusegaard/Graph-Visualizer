@@ -13,9 +13,18 @@ import (
 
 func vertexDetailSubmitter(t *testing.T, id any, props map[any]any) *recordingSubmitter {
 	t.Helper()
+	return vertexDetailSubmitterWithMeta(t, id, props, nil)
+}
+
+func vertexDetailSubmitterWithMeta(t *testing.T, id any, props map[any]any, snapshots []any) *recordingSubmitter {
+	t.Helper()
 	return &recordingSubmitter{fn: func(c recordedCall) (SubmitResult, error) {
 		switch {
+		case strings.Contains(c.script, ".properties(k).project('value','meta')"):
+			return SubmitResult{Results: []any{snapshots}}, nil
 		case strings.Contains(c.script, ".properties(k).drop()"):
+			return SubmitResult{}, nil
+		case strings.Contains(c.script, ".V(v).property(Cardinality."):
 			return SubmitResult{}, nil
 		case strings.Contains(c.script, ".V(v).project"):
 			return SubmitResult{Results: []any{vertexRow(id, "gvperson", props)}}, nil
@@ -48,7 +57,7 @@ func TestUpdatePropertyVertexSetScriptAndBindings(t *testing.T) {
 	if len(calls) == 0 {
 		t.Fatal("no submit calls")
 	}
-	mutation := calls[0]
+	mutation := mutationCall(t, calls)
 	wantScript := "g.V(v).properties(k).drop().iterate(); g.V(v).property(Cardinality.set,k,val0).property(Cardinality.set,k,val1).iterate()"
 	if mutation.script != wantScript {
 		t.Fatalf("script = %q, want %q", mutation.script, wantScript)
@@ -86,12 +95,13 @@ func TestUpdatePropertyVertexSingleScriptAndBindings(t *testing.T) {
 	if len(calls) == 0 {
 		t.Fatal("no submit calls")
 	}
-	wantScript := "g.V(v).properties(k).drop().iterate(); g.V(v).property(Cardinality.single,k,val0).iterate()"
-	if calls[0].script != wantScript {
-		t.Fatalf("script = %q, want %q", calls[0].script, wantScript)
+	mutation := mutationCall(t, calls)
+	wantScript := "g.V(v).property(Cardinality.single,k,val0).iterate()"
+	if mutation.script != wantScript {
+		t.Fatalf("script = %q, want %q", mutation.script, wantScript)
 	}
-	if calls[0].bindings["val0"] != "Alicia" {
-		t.Fatalf("bindings = %#v", calls[0].bindings)
+	if mutation.bindings["val0"] != "Alicia" {
+		t.Fatalf("bindings = %#v", mutation.bindings)
 	}
 }
 
@@ -257,7 +267,7 @@ func TestUpdatePropertyKeepsValuesAsBindings(t *testing.T) {
 	if err != nil {
 		t.Fatalf("UpdateProperty error: %v", err)
 	}
-	call := sub.allCalls()[0]
+	call := mutationCall(t, sub.allCalls())
 	if strings.Contains(call.script, quoted) || strings.Contains(call.script, key) || strings.Contains(call.script, "9007199254740993") {
 		t.Fatalf("script interpolated user data: %s", call.script)
 	}
@@ -269,5 +279,160 @@ func TestUpdatePropertyKeepsValuesAsBindings(t *testing.T) {
 	}
 	if call.bindings["k"] != key {
 		t.Fatalf("k = %#v, want %q", call.bindings["k"], key)
+	}
+}
+
+func mutationCall(t *testing.T, calls []recordedCall) recordedCall {
+	t.Helper()
+	for _, call := range calls {
+		if strings.Contains(call.script, ".property(Cardinality.") {
+			return call
+		}
+	}
+	t.Fatalf("no mutation call in %+v", calls)
+	return recordedCall{}
+}
+
+func TestUpdatePropertyVertexSinglePreservesMetaProperties(t *testing.T) {
+	sub := vertexDetailSubmitterWithMeta(t, "alice", map[any]any{"name": []any{"After"}}, []any{
+		map[any]any{
+			"value": "Before",
+			"meta":  map[any]any{"source": "import", "confidence": 0.9},
+		},
+	})
+	r := NewReader(sub, "g")
+	_, err := r.UpdateProperty(context.Background(), PropertyUpdateRequest{
+		Kind:        "vertex",
+		ID:          ID{Type: "string", Value: "alice"},
+		Key:         "name",
+		Cardinality: "single",
+		Values:      []PropertyValue{{Kind: "string", Value: "After"}},
+	})
+	if err != nil {
+		t.Fatalf("UpdateProperty error: %v", err)
+	}
+	call := mutationCall(t, sub.allCalls())
+	wantScript := "g.V(v).property(Cardinality.single,k,val0,mk0_0,mv0_0,mk0_1,mv0_1).iterate()"
+	if call.script != wantScript {
+		t.Fatalf("script = %q, want %q", call.script, wantScript)
+	}
+	if call.bindings["mk0_0"] != "confidence" || call.bindings["mv0_0"] != 0.9 ||
+		call.bindings["mk0_1"] != "source" || call.bindings["mv0_1"] != "import" {
+		t.Fatalf("meta bindings = %#v", call.bindings)
+	}
+}
+
+func TestUpdatePropertyVertexSetPreservesMetaProperties(t *testing.T) {
+	sub := vertexDetailSubmitterWithMeta(t, "alice", map[any]any{"tags": []any{"gamma", "delta"}}, []any{
+		map[any]any{"value": "alpha", "meta": map[any]any{"source": "old-a"}},
+		map[any]any{"value": "beta", "meta": map[any]any{"source": "old-b"}},
+	})
+	r := NewReader(sub, "g")
+	_, err := r.UpdateProperty(context.Background(), PropertyUpdateRequest{
+		Kind:        "vertex",
+		ID:          ID{Type: "string", Value: "alice"},
+		Key:         "tags",
+		Cardinality: "set",
+		Values: []PropertyValue{
+			{Kind: "string", Value: "gamma"},
+			{Kind: "string", Value: "delta"},
+		},
+	})
+	if err != nil {
+		t.Fatalf("UpdateProperty error: %v", err)
+	}
+	call := mutationCall(t, sub.allCalls())
+	wantScript := "g.V(v).properties(k).drop().iterate(); g.V(v).property(Cardinality.set,k,val0,mk0_0,mv0_0).property(Cardinality.set,k,val1,mk1_0,mv1_0).iterate()"
+	if call.script != wantScript {
+		t.Fatalf("script = %q, want %q", call.script, wantScript)
+	}
+	if call.bindings["mk0_0"] != "source" || call.bindings["mv0_0"] != "old-a" ||
+		call.bindings["mk1_0"] != "source" || call.bindings["mv1_0"] != "old-b" {
+		t.Fatalf("meta bindings = %#v", call.bindings)
+	}
+}
+
+func TestUpdatePropertyRestoresOldValuesWhenAddFails(t *testing.T) {
+	sub := &recordingSubmitter{fn: func(c recordedCall) (SubmitResult, error) {
+		switch {
+		case strings.Contains(c.script, ".properties(k).project('value','meta')"):
+			return SubmitResult{Results: []any{[]any{
+				map[any]any{"value": "alpha", "meta": map[any]any{"source": "old-a"}},
+				map[any]any{"value": "beta", "meta": map[any]any{"source": "old-b"}},
+			}}}, nil
+		case strings.Contains(c.script, ".property(Cardinality.set,k,old0"):
+			return SubmitResult{}, nil
+		case strings.Contains(c.script, ".properties(k).drop()"):
+			return SubmitResult{}, errors.New("add failed")
+		default:
+			t.Fatalf("unexpected script: %s", c.script)
+			return SubmitResult{}, nil
+		}
+	}}
+	r := NewReader(sub, "g")
+	_, err := r.UpdateProperty(context.Background(), PropertyUpdateRequest{
+		Kind:        "vertex",
+		ID:          ID{Type: "string", Value: "alice"},
+		Key:         "tags",
+		Cardinality: "set",
+		Values: []PropertyValue{
+			{Kind: "string", Value: "gamma"},
+			{Kind: "string", Value: "delta"},
+		},
+	})
+	if err == nil || err.Error() != "add failed" {
+		t.Fatalf("err = %v, want add failed", err)
+	}
+	calls := sub.allCalls()
+	if len(calls) != 3 {
+		t.Fatalf("calls = %+v, want snapshot, failed mutation, restore", calls)
+	}
+	restore := calls[2]
+	wantScript := "g.V(v).properties(k).drop().iterate(); g.V(v).property(Cardinality.set,k,old0,ok0_0,ov0_0).property(Cardinality.set,k,old1,ok1_0,ov1_0).iterate()"
+	if restore.script != wantScript {
+		t.Fatalf("restore script = %q, want %q", restore.script, wantScript)
+	}
+	if restore.bindings["old0"] != "alpha" || restore.bindings["old1"] != "beta" ||
+		restore.bindings["ok0_0"] != "source" || restore.bindings["ov0_0"] != "old-a" ||
+		restore.bindings["ok1_0"] != "source" || restore.bindings["ov1_0"] != "old-b" {
+		t.Fatalf("restore bindings = %#v", restore.bindings)
+	}
+}
+
+func TestUpdatePropertyRestoresDuplicateOldValuesAsList(t *testing.T) {
+	sub := &recordingSubmitter{fn: func(c recordedCall) (SubmitResult, error) {
+		switch {
+		case strings.Contains(c.script, ".properties(k).project('value','meta')"):
+			return SubmitResult{Results: []any{[]any{
+				map[any]any{"value": "alpha", "meta": map[any]any{"source": "old-a"}},
+				map[any]any{"value": "alpha", "meta": map[any]any{"source": "old-b"}},
+			}}}, nil
+		case strings.Contains(c.script, ".property(Cardinality.list,k,old0"):
+			return SubmitResult{}, nil
+		case strings.Contains(c.script, ".properties(k).drop()"):
+			return SubmitResult{}, errors.New("add failed")
+		default:
+			t.Fatalf("unexpected script: %s", c.script)
+			return SubmitResult{}, nil
+		}
+	}}
+	r := NewReader(sub, "g")
+	_, err := r.UpdateProperty(context.Background(), PropertyUpdateRequest{
+		Kind:        "vertex",
+		ID:          ID{Type: "string", Value: "alice"},
+		Key:         "tags",
+		Cardinality: "set",
+		Values:      []PropertyValue{{Kind: "string", Value: "gamma"}},
+	})
+	if err == nil || err.Error() != "add failed" {
+		t.Fatalf("err = %v, want add failed", err)
+	}
+	calls := sub.allCalls()
+	if len(calls) != 3 {
+		t.Fatalf("calls = %+v, want snapshot, failed mutation, restore", calls)
+	}
+	if !strings.Contains(calls[2].script, ".property(Cardinality.list,k,old0") ||
+		!strings.Contains(calls[2].script, ".property(Cardinality.list,k,old1") {
+		t.Fatalf("restore script = %q, want LIST cardinality", calls[2].script)
 	}
 }
