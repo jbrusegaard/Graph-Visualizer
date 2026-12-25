@@ -49,15 +49,26 @@ function removeProfile(id: string) {
 }
 
 async function submit() {
-  if (!/^wss?:\/\//.test(form.url.trim())) {
+  const rawUrl = form.url.trim()
+  if (!/^wss?:\/\//.test(rawUrl)) {
     localError.value = 'Enter a ws:// or wss:// server URL'
+    return
+  }
+  try {
+    const parsed = new URL(rawUrl)
+    if (parsed.username || parsed.password) {
+      localError.value = 'Remove credentials from the URL and use the username and password fields.'
+      return
+    }
+  } catch {
+    localError.value = 'Enter a valid ws:// or wss:// server URL'
     return
   }
   localError.value = ''
   const profile: ConnectionProfile = {
     id: form.id || newProfileId(),
     name: form.name.trim() || form.url.trim(),
-    url: form.url.trim(),
+    url: rawUrl,
     username: form.username.trim() || undefined,
     traversalSource: form.traversalSource.trim() || 'g',
     insecureSkipVerify: form.insecureSkipVerify,

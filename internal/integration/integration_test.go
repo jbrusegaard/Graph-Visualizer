@@ -765,6 +765,109 @@ func TestUpdatePropertyEditableKinds(t *testing.T) {
 	})
 }
 
+func TestUpdatePropertyPreservesMetaProperties(t *testing.T) {
+	forEachServer(t, func(t *testing.T, conn *gremlin.Conn, fx fixture) {
+		ctx := context.Background()
+		id := gremlin.ID{Type: "string", Value: "__gv_meta_probe__"}
+		cleanup := func() {
+			_, _ = conn.Query(ctx, gremlin.QueryRequest{Script: fmt.Sprintf("g.V('%s').drop().iterate()", id.Value)})
+		}
+		cleanup()
+		t.Cleanup(cleanup)
+		seed := fmt.Sprintf(`g.addV('gvperson').property(T.id,'%s').property('name','Before','source','import').property(%s.set,'tags','alpha','source','old-a').property(%s.set,'tags','beta','source','old-b').property(%s.list,'aliases','A','source','list-a').property(%s.list,'aliases','Al','source','list-b').next()`,
+			id.Value, cardinality, cardinality, cardinality, cardinality)
+		if _, err := conn.Query(ctx, gremlin.QueryRequest{Script: seed}); err != nil {
+			t.Fatalf("seed meta probe: %v", err)
+		}
+
+		if _, err := conn.UpdateProperty(ctx, gremlin.PropertyUpdateRequest{
+			Kind: "vertex", ID: id, Key: "name", Cardinality: "single",
+			Values: []gremlin.PropertyValue{{Kind: "string", Value: "After"}},
+		}); err != nil {
+			t.Fatalf("update name: %v", err)
+		}
+		res, err := conn.Query(ctx, gremlin.QueryRequest{Script: fmt.Sprintf("g.V('%s').properties('name').valueMap().fold()", id.Value)})
+		if err != nil {
+			t.Fatalf("read name meta: %v", err)
+		}
+		list := res.Results[0]
+		if list.Type != "list" || len(list.Items) != 1 {
+			t.Fatalf("name meta rows = %+v", list)
+		}
+		if source := mapLookup(list.Items[0], "source"); source == nil || source.Scalar == nil || fmt.Sprint(source.Scalar.Value) != "import" {
+			t.Fatalf("name source meta = %+v, want import", source)
+		}
+
+		if _, err := conn.UpdateProperty(ctx, gremlin.PropertyUpdateRequest{
+			Kind: "vertex", ID: id, Key: "tags", Cardinality: "set",
+			Values: []gremlin.PropertyValue{
+				{Kind: "string", Value: "gamma"},
+				{Kind: "string", Value: "delta"},
+			},
+		}); err != nil {
+			t.Fatalf("update tags: %v", err)
+		}
+		res, err = conn.Query(ctx, gremlin.QueryRequest{Script: fmt.Sprintf("g.V('%s').properties('tags').project('value','meta').by(T.value).by(valueMap()).fold()", id.Value)})
+		if err != nil {
+			t.Fatalf("read tags meta: %v", err)
+		}
+		list = res.Results[0]
+		if list.Type != "list" || len(list.Items) != 2 {
+			t.Fatalf("tags rows = %+v", list)
+		}
+		for i, want := range []struct{ value, source string }{
+			{"gamma", "old-a"},
+			{"delta", "old-b"},
+		} {
+			row := list.Items[i]
+			if value := mapLookup(row, "value"); value == nil || value.Scalar == nil || fmt.Sprint(value.Scalar.Value) != want.value {
+				t.Fatalf("tags[%d] value = %+v, want %s", i, value, want.value)
+			}
+			meta := mapLookup(row, "meta")
+			if meta == nil || meta.Type != "map" {
+				t.Fatalf("tags[%d] meta = %+v, want map", i, meta)
+			}
+			if source := mapLookup(*meta, "source"); source == nil || source.Scalar == nil || fmt.Sprint(source.Scalar.Value) != want.source {
+				t.Fatalf("tags[%d] source meta = %+v, want %s", i, source, want.source)
+			}
+		}
+
+		if _, err := conn.UpdateProperty(ctx, gremlin.PropertyUpdateRequest{
+			Kind: "vertex", ID: id, Key: "aliases", Cardinality: "list",
+			Values: []gremlin.PropertyValue{
+				{Kind: "string", Value: "first"},
+				{Kind: "string", Value: "second"},
+			},
+		}); err != nil {
+			t.Fatalf("update aliases: %v", err)
+		}
+		res, err = conn.Query(ctx, gremlin.QueryRequest{Script: fmt.Sprintf("g.V('%s').properties('aliases').project('value','meta').by(T.value).by(valueMap()).fold()", id.Value)})
+		if err != nil {
+			t.Fatalf("read aliases meta: %v", err)
+		}
+		list = res.Results[0]
+		if list.Type != "list" || len(list.Items) != 2 {
+			t.Fatalf("aliases rows = %+v", list)
+		}
+		for i, want := range []struct{ value, source string }{
+			{"first", "list-a"},
+			{"second", "list-b"},
+		} {
+			row := list.Items[i]
+			if value := mapLookup(row, "value"); value == nil || value.Scalar == nil || fmt.Sprint(value.Scalar.Value) != want.value {
+				t.Fatalf("aliases[%d] value = %+v, want %s", i, value, want.value)
+			}
+			meta := mapLookup(row, "meta")
+			if meta == nil || meta.Type != "map" {
+				t.Fatalf("aliases[%d] meta = %+v, want map", i, meta)
+			}
+			if source := mapLookup(*meta, "source"); source == nil || source.Scalar == nil || fmt.Sprint(source.Scalar.Value) != want.source {
+				t.Fatalf("aliases[%d] source meta = %+v, want %s", i, source, want.source)
+			}
+		}
+	})
+}
+
 func TestDialFailure(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()

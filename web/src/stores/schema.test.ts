@@ -50,4 +50,16 @@ describe('schema store', () => {
     expect(store.loading).toBe(false)
     expect(store.schema).toBeNull()
   })
+
+  it('ignores a stale load response after reset', async () => {
+    let resolve!: (value: Schema) => void
+    vi.mocked(client.fetchSchema).mockReturnValue(new Promise((r) => { resolve = r }))
+    const store = useSchemaStore()
+    const pending = store.load('old')
+    store.reset()
+    resolve(schema)
+    await pending
+    expect(store.schema).toBeNull()
+    expect(store.loading).toBe(false)
+  })
 })

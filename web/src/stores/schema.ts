@@ -10,17 +10,28 @@ export const useSchemaStore = defineStore('schema', {
     loading: false,
     error: null as string | null,
     selected: null as SchemaSelection | null,
+    loadSeq: 0,
   }),
   actions: {
     async load(connId: string) {
+      const seq = ++this.loadSeq
       this.loading = true
       this.error = null
       try {
-        this.schema = await fetchSchema(connId)
+        const schema = await fetchSchema(connId)
+        if (seq !== this.loadSeq) {
+          return
+        }
+        this.schema = schema
       } catch (err) {
+        if (seq !== this.loadSeq) {
+          return
+        }
         this.error = err instanceof Error ? err.message : String(err)
       } finally {
-        this.loading = false
+        if (seq === this.loadSeq) {
+          this.loading = false
+        }
       }
     },
     async refresh(connId: string) {
@@ -33,6 +44,7 @@ export const useSchemaStore = defineStore('schema', {
       this.selected = null
     },
     reset() {
+      this.loadSeq++
       this.schema = null
       this.selected = null
       this.error = null
